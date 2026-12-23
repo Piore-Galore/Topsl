@@ -1,5 +1,30 @@
 # Personal pilot implementation and acceptance
 
+## Current state — 22 December 2026
+
+A summary of the dated records below, which hold the evidence. Topsl 0.1.3 is a personal pilot. "Stand-in" means scripted local programs in place of the real providers.
+
+| Area | State | Strongest evidence | Main gap |
+| --- | --- | --- | --- |
+| Sessions, goals and coordinator teams | Implemented | One live Codex and Claude session, from discussion through accepted work to a published loop ([4 November campaign](testing/2026-11-04-comprehensive/REPORT.md)) | A few bounded runs on one Mac, not general acceptance |
+| Codex runtime | Implemented; needs a qualification on each computer | Live qualifications and bounded live runs on the owner's Mac (same campaign) | Windows and Linux not qualified live |
+| Claude Code runtime | Implemented; off until the owner allows it | Live qualifications and bounded live runs on the owner's Mac ([19 October](#claude-structured-route--19-october-2026), 4 and 6 November) | Its limits are Claude Code's own, not an operating-system sandbox |
+| Recursive Looping | Implemented, experimental, off by default | Bounded live pilots on the owner's Mac ([19 October](#recursive-looping--19-october-2026), 4 November) | Long unattended runs |
+| Topsl agent tasks and Connections | Implemented | One live ChatGPT-plan task and two live mixed teams ([6 November](#live-subscription-runtime-qualification--6-november-2026)); synthetic services otherwise | API keys, external services and Ollama not run live; command sandbox on macOS only |
+| Reviewing, applying and committing a goal | Implemented; diff notes and commit are new | Stand-ins in Electron ([22 December](#workbench-conveniences-from-the-orca-comparison--22-december-2026)) | No commit step for loops |
+| Everyday workbench: palette, shortcuts, mentions, notifications, setup steps, diagnostics | Implemented, new | Stand-ins in Electron on macOS (same record) | Delivery of real notifications, screen readers, Windows and Linux |
+| Other agent tools, in a terminal only | Implemented, new; open at once and without permission prompts by default | Stand-in programs in Electron on macOS ([current behavior](#other-agent-tools-no-question-plan-limits-and-windows--23-december-2026)) | No real tool has been opened, so no tool's arguments, settings files or hooks have been tried with it; the Windows support has never run on Windows; not tested on Linux |
+| Plan limits of other agent tools | Implemented, new; read on request | Made-up sign-ins and answers in unit tests ([record](#other-agent-tools-no-question-plan-limits-and-windows--23-december-2026)) | No real sign-in was read and no service was asked |
+| Tabs and split panes for terminals and changes | Implemented, new | Stand-in programs in Electron on macOS ([record](#tabs-and-split-panes--23-december-2026)) | Real tools, screen readers, Windows and Linux |
+| Terminals drawn by the graphics card | Implemented, new, on by default | One journey step and a measurement on one Mac ([record](#terminals-drawn-by-the-graphics-card--22-december-2026)) | Windows, Linux and long use |
+| History, imports and encrypted storage | Implemented | Local tests, including restart and migration | No backup or restore feature |
+| CLI installation and updates | Implemented | Fixtures | No real installation accepted per platform |
+| Distribution | macOS, Windows and Linux pilot builds | CI builds and packaged journeys | Not signed or notarized; Topsl does not update itself |
+
+Open work is listed under [Remaining gates](#remaining-gates-and-deliberate-limits) and in the [Orca comparison](Orca_Comparison.md#next).
+
+## Original record
+
 **Implementation:** Topsl 0.1.1, following the v2.1 design.  
 **Recorded:** 14 October 2026.  
 **Scope:** Local coordinator, guarded workflow engines, native compatibility controls, and responsive project evidence views. Deterministic fixtures, real Electron acceptance, paid provider acceptance, and packaged OS certification remain separate. See the [Phase 5 evidence](Coordination_Phase_5.md) and [execution acceptance matrix](Improvement_Execution.md).
@@ -37,7 +62,7 @@
 | Configuration | Explicit native file allowlist, JSON/TOML syntax checks, source hash, parent/symlink checks, encrypted backup, atomic replace | File-write success never claims native reload. A concurrent external editor is detected by repeated reads; there is no cross-process editor transaction |
 | Context service | Permission-restricted local socket / Windows named pipe, independent random scoped grants, expiry/revocation, paginated stdio MCP companion; the same grant checks answer the reviewer's tool calls inside Topsl. A profile path too long for a Unix socket uses a private per-profile folder in the temporary directory; if the socket cannot listen, the vault still opens and only project context sharing is refused ([D-09](testing/TEST-DECISIONS.md#defect-repairs--19-october-2026-follow-up)) | Server-held project/message/conversation/run visibility; eight-hour default expiry or process exit/revocation. Retrieval policy does not enforce native filesystem isolation; native configuration installation remains explicit |
 | Native harness (*5 November 2026*, [record](#native-harness-and-local-proxy--5-november-2026)) | A third utility process runs the local model proxy (loopback, local token, Responses/Messages/Chat Completions, encrypted `connections.sqlite`); ChatGPT-plan sign-in, OpenAI and Anthropic API keys, external model services and Ollama (the experimental direct Claude-plan sign-in was retired later that day; [record](#direct-claude-plan-retired-and-external-model-services--5-november-2026)); Topsl's own agent loop on a private Git-tracked copy with a hash-chained journal (schema 7), macOS-contained commands, candidates and a separate confirmed apply; **Connections** and a project's **Native tasks** | Synthetic upstreams and sign-in server, real Seatbelt containment, one Electron journey, one macOS package; see the [execution record](Native_Harness_Execution.md). No live model or account. *Later on 5 November 2026:* also a member engine for teams, sessions and loops ([record](#native-members-in-teams-sessions-and-loops--5-november-2026)) |
-| Interface | Navigator’s Atlas, session-first (*30 October 2026*, [record](#session-first-cleanup-and-cli-only-integration--30-october-2026)): a sidebar with New session, Projects, each project's sessions and loops (newest first, marked when waiting on the owner) and a project menu (All sessions, Project settings, Provider tools, Advanced workflows), Providers and Settings; a project opens at its last viewed session; composer-first New session, whose coordinator list groups models by runtime and says why a runtime cannot coordinate, and whose custom team takes roles the owner writes (*3 November 2026*, [record](#provider-qualification-and-new-session-repairs--3-november-2026)); sessions with Work, Team and Results panes; native navigation dialog, source-aware inspector, explicit runtime/model selection, per-operation pending/error, preserved drafts/native sessions, Paper/Night/System themes and topsail app identity. System is the default: it follows the computer's light or dark appearance with Paper's or Night's exact colors, and a chosen Paper or Night is kept | Actual Electron scale/compact/keyboard/reduced-motion and Unicode journeys; scoped late responses cannot replace another project. System is compared with Night and Paper under an emulated color scheme ([17 October 2026](#recorded-engineering-evidence)). Full screen-reader acceptance remains open |
+| Interface | Navigator’s Atlas, session-first (*30 October 2026*, [record](#session-first-cleanup-and-cli-only-integration--30-october-2026)): a sidebar with New session, Projects, each project's sessions and loops (newest first, marked when waiting on the owner) and a project menu (All sessions, Project settings, Provider tools, Advanced workflows), Providers and Settings; a project opens at its last viewed session; composer-first New session, whose coordinator list groups models by runtime and says why a runtime cannot coordinate, and whose custom team takes roles the owner writes (*3 November 2026*, [record](#provider-qualification-and-new-session-repairs--3-november-2026)); sessions with Work, Team and Results panes; native navigation dialog, source-aware inspector, explicit runtime/model selection, per-operation pending/error, preserved drafts/native sessions, Paper/Night/System themes and topsail app identity. System is the default: it follows the computer's light or dark appearance with Paper's or Night's exact colors, and a chosen Paper or Night is kept | Actual Electron scale/compact/keyboard/reduced-motion and Unicode journeys; scoped late responses cannot replace another project. System is compared with Night and Paper under an emulated color scheme ([17 October 2026](#recorded-engineering-evidence)). Full screen-reader acceptance remains open. *Later, 22 December 2026:* command palette, shortcuts, setup steps, mentions, notifications and terminal find ([record](#workbench-conveniences-from-the-orca-comparison--22-december-2026)); **Native tasks** is now called **Topsl agent tasks** |
 
 ## Build targets and channel matrix
 
@@ -886,3 +911,295 @@ From an empty folder, `--no-build` exited 1 naming the missing `dist/main.cjs`. 
 - Whether every Claude id offered is available on a given plan is not checked until its turn runs.
 - Which other keys the vendor apps rewrite in normal use is not known.
 - Packaged builds, remote CI, Linux and Windows did not run it.
+
+## Workbench conveniences from the Orca comparison — 22 December 2026
+
+**Requested by the owner:** add Orca's advantages to Topsl and reduce Topsl's own disadvantages. The [comparison](Orca_Comparison.md) records the method, what was adopted, what was left out and why. The design decisions are dated follow-ups in the [design](Topsl_Design.md) (§5.5, §18.8, §20.5, §20.7, §20.8, §21.3 and §21.7).
+
+**Implemented.**
+
+- **Reviewing and committing a goal.**
+  - **Results → Changes** shows each file's line diff, computed in the service from stored candidate bytes ([line-diff.ts](../packages/domain/line-diff.ts)). It shows at most 600 rows per file and reports binary files and files over 500,000 bytes instead of showing them. A loop's accumulated changes use the same view.
+  - Notes on lines go into the session's message box, never straight to a model ([diff-notes.ts](../packages/domain/diff-notes.ts)).
+  - **Commit these files…** commits only the applied files after a native confirmation ([git-commit.ts](../packages/workspace/git-commit.ts)). It needs Git 2.26 or later.
+- **Reading and writing messages.**
+  - Replies in session and loop threads are parsed to a typed tree and never inserted as HTML ([markdown.ts](../packages/domain/markdown.ts)), with Copy, Copy message and Quote.
+  - The message box has `@` file mentions, dropped and pasted file paths, recall of earlier messages, and a reason when nothing can answer yet ([composer.ts](../packages/domain/composer.ts), [project-files.ts](../packages/workspace/project-files.ts)).
+- **Getting around.** A searchable command palette, fixed shortcuts and a usage chip ([palette.ts](../packages/domain/palette.ts), [shortcuts.ts](../packages/domain/shortcuts.ts)). Dialogs start at their heading, and status lines no longer push pages down.
+- **Attention.** Notifications, a badge and optional keep-awake ([attention.ts](../apps/desktop/attention.ts)).
+- **Terminal.** Find, confirmed links, 10,000 lines of scrollback and **Copy last 200 lines**.
+- **Diagnostics.** A bounded plain-text crash log and a report the owner reads before saving ([crash-log.ts](../apps/desktop/crash-log.ts), [diagnostics-host.ts](../apps/desktop/diagnostics-host.ts)).
+- **First run.** A setup checklist, separate **Create vault** and **Unlock** screens, announced approval requests, and a purpose line on each page. **Native tasks** is now called **Topsl agent tasks** in the interface; older documents and the code keep the old name.
+
+**Defects found while checking, and fixed.**
+
+- A commit that Git had already made was reported as failed when a later hook timed out, and its new files were then staged for deletion. Topsl now compares the current commit before and after and records such a commit as interrupted.
+- The first approval request after unlocking raised no notification.
+- Shortcuts with punctuation did not work on German and French layouts.
+- The full setup checklist pushed the message box off **New session**. It now starts collapsed there.
+- **Copy** on Advanced workflows' identity lines never worked, before this change as well: the window refuses the standard clipboard call, and there was no fallback. All copy buttons now share one that works ([clipboard.ts](../apps/desktop/renderer/state/clipboard.ts)).
+- A **Topsl agent task** that started and finished during the page's first read never appeared there, before this change as well: the window drops a command while the same one is still running, and nothing asked again. The page now reads once more after a read it overlapped ([coalesce.ts](../apps/desktop/renderer/state/coalesce.ts)), and says so when a read fails.
+
+**Verification** (macOS 27.0 arm64, uncommitted changes on `fe4f9b9`, stand-in providers only):
+
+- `npm run typecheck` and `npm run build`: passed. The build gives its known warning about script size.
+- `npm test`, run as three shards (`-- --shard=1/3 --maxWorkers=2` and so on): 123 files passed and 3 skipped; 1,730 tests passed and 6 skipped.
+- `npm run test:release`: 18 passed.
+- All nine desktop journeys passed on the final code with `npm run test:desktop -- scripts/desktop-<name>-test.mjs`: the main journey (`desktop-test.mjs`), Atlas, providers, coordinator, loop, usage, session, native and the new workbench journey. They ran against the built app on a computer busy with other work.
+- The first run of the nine had three failures:
+  - **Main journey.** The terminal's new status line matched a selector meant for the build's own status. The selector is now narrower.
+  - **Atlas.** It started a session with no qualified provider, which **New session** no longer allows. It now checks that the button is unavailable, that the reason is shown and that the message is kept, and creates its session by command.
+  - **Native.** This was the missing-task defect above. The same journey also failed on a separate copy of `fe4f9b9` without these changes. After the fix it passed three times in a row.
+- Checked in the running app:
+  - **Copy message** with a real click, read back from the system clipboard. This passed in an earlier run on the same day. The final run skipped it, because the clipboard held more than text and the journey leaves such content alone.
+  - The Commit form, through to the resulting Git commit in a temporary repository.
+  - The collapsed setup checklist on **New session**, by screenshot.
+- The main and native journeys overwrite the system clipboard and do not restore it, as before this change.
+
+**Not established.**
+
+- **Notifications, badge and keep-awake with the real operating system.** They are inert in test profiles and were tested with fakes only. An unsigned build may be refused notification permission.
+- **Windows and Linux**, packaged builds and remote CI. None of them has run this change.
+- **Screen readers.** Announcements and focus were tested as logic, not with assistive technology.
+- **Live providers.** No model or account was used.
+- **The campaign scripts.** Their selectors were updated for the new lock screen and checked for syntax only.
+- **Scale.** The build still warns that the window's script is over 500 kB.
+
+**Known limits.**
+
+- Loops have no commit step and no line notes. The older Build and review screen keeps its separate before and after view.
+- Diffs have no word wrap, side-by-side view or syntax colouring. Notes are lost when the window closes.
+- Shortcuts cannot be changed, and terminal links need a mouse.
+- A finished Build and review run raises no notification; one that waits for approval does.
+- An Endless loop that is only monitoring still keeps the computer awake while that setting is on.
+- Where the operating system offers a secure credential store, the lock screen offers no passphrase vault.
+
+## Other agent tools in a terminal — 22 December 2026
+
+**Follow-up, later the same day:** permission prompts, side-by-side work and API keys became [the owner's choices](#other-agent-tools-choices-and-copies--22-december-2026). This entry records the first version.
+
+**Requested by the owner:** support for other agent CLIs, terminal-only, in the way Orca does it. The [comparison](Orca_Comparison.md#other-agent-tools) says what differs from Orca, and the [design](Topsl_Design.md#514-other-agent-tools-in-a-project-terminal) gives the rules.
+
+**Implemented.**
+
+- **A list of 44 known tools**, with the commands they install and the arguments that open their interactive screens ([agent-tools.ts](../packages/domain/agent-tools.ts)). No entry passes an argument that skips permissions or trusts a folder, and a test keeps it so.
+- **Finding them.** Topsl lists the folders on the path and those that installers and version managers use, and matches file names ([applications/agent-tools.ts](../packages/applications/agent-tools.ts)). It starts no program and no shell. The search runs together with provider discovery and with **Look again**.
+- **Any other program**, chosen in a native file dialog. Codex and Claude Code are refused there, also through a link to them.
+- **Opening one** from a project's card, **Provider tools** or the command palette. Topsl's native dialog asks the first time and again after the program file changes. The window can name only a listed tool, never a path.
+- **The folder lock.** An open tool holds the writer lease that provider terminals use, and takes no provider turn capacity. If Topsl stops while a tool is open, the folder stays reserved until the owner confirms that the tool ended and its process is gone ([runtime/agent-tools.ts](../packages/runtime/agent-tools.ts)).
+
+**Defect found while checking, and fixed.** The terminal was drawn larger than its box, before this change as well: xterm gives its own element the class name that Topsl used for the box, so the height and padding applied twice. The right edge was cut off and the hint below was partly covered. The hint's text was also too dark in Paper.
+
+**Verification** (macOS 27.0 arm64, uncommitted changes on `fe4f9b9`, stand-in programs only):
+
+- `npm run typecheck` and `npm run build`: passed.
+- `npm test`, as three shards with `--maxWorkers=2`: 124 files passed and 3 skipped; 1,749 tests passed and 6 skipped. [agent-tools.test.ts](../tests/agent-tools.test.ts) is new. It covers the search, the question, the folder lock beside a stand-in Codex terminal, a normal stop, a crash and an unchanged provider record.
+- `npm run test:release`: 18 passed.
+- All nine desktop journeys passed. Afterwards only the dialog's wording about the folder lock changed, and the workbench journey passed again on that build. It adds a stand-in tool, declines and then accepts the question, checks that the terminal stays inside its box, is refused a second tool in the same folder, and opens the tool again from the palette without being asked.
+- An earlier full run failed one test, because two page descriptions were longer than the 110 characters allowed. They were shortened.
+
+**Not established.**
+
+- **Real tools.** Only stand-in programs were opened. On the development Mac the search found one tool, Hermes, which was not started. The catalog's commands and arguments come from Orca's source and were not tried.
+- **Windows and Linux.** The service tests and the journey steps for tools are skipped on Windows, where many tools install as command scripts. Nothing has run on Linux.
+- **Packaged builds and remote CI.**
+
+**Known limits.**
+
+- A match is by name only, so an unrelated program with the same name is listed too. The dialog shows the full path.
+- API keys in the shell's environment are not passed on. A tool that can sign in only that way cannot be used.
+- A tool cannot be started with a prompt, and Topsl does not know what it is doing. It raises no notifications and does not keep the computer awake.
+- The lock does not stop the owner from applying or committing an accepted result while a tool is open. As with provider terminals, those steps check the folder themselves.
+
+## Other agent tools: choices and copies — 22 December 2026
+
+**Follow-up, later the same day:** [the defaults changed](#other-agent-tools-defaults-prompts-and-status--22-december-2026), and starting prompts, folder trust and status were added. This entry records the state before that.
+
+**Requested by the owner:** close the differences with Orca that the first version left. The [comparison](Orca_Comparison.md#other-agent-tools) says what now matches and what still differs.
+
+**Implemented.**
+
+- **Permission prompts**, chosen for each tool under Providers: its own settings (the default), **No prompts**, or **Ask for risky actions only**. The arguments are Orca's. 30 of the 44 tools have one for no prompts, and two for risky actions only ([agent-tools.ts](../packages/domain/agent-tools.ts)). The terminal's heading and its button say when prompts are off.
+- **Copies.** A tool can open in a new Git worktree on its own `topsl/…` branch, or in one made before ([tool-copies.ts](../packages/workspace/tool-copies.ts)). Each copy has its own writer lease, so several tools work at once. Topsl does not merge them. It removes one after a native confirmation, and refuses while the copy holds uncommitted files or commits that no branch or tag has.
+- **The login shell's environment**, chosen for each tool, through zsh or bash. The tool still starts in the folder Topsl reserved, even if the shell's own files change folder.
+- **The question** is asked again on the first opening with fewer prompts or the shell's environment. It covers the exact arguments, so a change made while the owner answers is refused.
+- **An added program** with a known file name gets that tool's arguments and choices.
+- **An opened terminal scrolls into view** and is named at once. Before, its heading briefly said "Native session".
+
+**Defects found in this work before it was finished, each fixed with a test that failed first.** With `status.showUntrackedFiles=no` in Git's settings, removing a copy deleted new files without a refusal. A `cd` in the shell's own files moved the tool to another folder. A copy whose folder was gone was reported to have no commits, without a check. A copy that could not be finished stayed in the list. One more was fixed on review, with a test added afterwards: cleaning up a missing copy would also have cleared Git's records of the owner's other missing worktrees.
+
+**A guard that changed.** [terminal-modes.test.ts](../tests/terminal-modes.test.ts) allowed the words for bypassing permissions in one source file only. It now also allows the tool catalog. [agent-tools.test.ts](../tests/agent-tools.test.ts) checks that no tool receives such an argument unless the owner chose it.
+
+**Verification** (macOS 27.0 arm64, uncommitted changes on `fe4f9b9`, stand-in programs only):
+
+- `npm run typecheck` and `npm run build`: passed.
+- `npm test`, as three shards with `--maxWorkers=2`: 124 files passed and 3 skipped; 1,763 tests passed and 6 skipped. `agent-tools.test.ts` has 33 of them. They cover each choice and its question, both shells, tools open side by side, and every refusal to remove a copy, with real Git repositories.
+- `npm run test:release`: 18 passed.
+- All nine desktop journeys passed, in two parallel lanes. The workbench journey now also sets a stand-in named `gemini` to **No prompts**, checks the question and the `--yolo` argument, opens it in a copy beside the first tool, switches between the two, and removes the copy.
+
+**Not established.**
+
+- **Real tools.** None was opened, so whether each tool accepts Orca's argument, and what it then does, is untested.
+- **Windows and Linux.** The service tests for tools and copies and the journey steps are skipped on Windows. Starting through the login shell is not offered there. Nothing has run on Linux.
+- **Packaged builds and remote CI.**
+
+**Known limits.**
+
+- Topsl does not mark folders as trusted in a tool's own configuration. A tool may ask once in each new copy.
+- Copies hold only what is committed. Installed packages and ignored settings files are missing until the tool or the owner adds them.
+- **No prompts** relies on the tool. Topsl does not sandbox it, and it can reach anything the owner's account can.
+- A tool cannot be started with a prompt, and Topsl does not track its status, sessions or usage.
+
+## Other agent tools: defaults, prompts and status — 22 December 2026
+
+**Follow-up — 23 December 2026:** The question for all tools described here was removed, and plan limits and Windows support were added ([record](#other-agent-tools-no-question-plan-limits-and-windows--23-december-2026)). The rest still applies.
+
+**Requested by the owner:** "close all the difference". The [comparison](Orca_Comparison.md#other-agent-tools) says what still differs and why, and the [design](Topsl_Design.md#514-other-agent-tools-in-a-project-terminal) gives the rules.
+
+**Implemented.**
+
+- **Orca's defaults.** Unless the owner chose otherwise, a tool opens without permission prompts where it can, in the login shell's environment, and in a new copy of a project in Git. **Providers → Other agent tools → How tools open** changes each of these.
+- **One question for all tools**, before the first one opens and again when a later opening goes further. It replaces the question for each program, which **Ask before each program opens for the first time** brings back.
+- **A starting prompt.** 21 tools take it as an argument. For the others Topsl waits until the terminal takes pasted text and rests, then pastes it ([tool-follower.ts](../packages/runtime/tool-follower.ts)). A prompt that could not be handed over is shown, to copy.
+- **Folder trust** in the settings of Antigravity, Copilot, Cursor, Kimi, Qoder, Qoder China and Qwen Code ([tool-settings.ts](../packages/applications/tool-settings.ts)). The owner's other entries and comments stay.
+- **Status.** 27 tools get a hook or plugin that writes events into a private folder ([tool-integrations.ts](../packages/applications/tool-integrations.ts), [tool-inbox.ts](../packages/runtime/tool-inbox.ts)). For all tools Topsl also reads the status that terminals report. The interface shows **Working**, **Waiting for you** or **Ready**. Notifications, the badge and keep-awake include tools.
+- **Earlier sessions** can be opened again where they worked, for tools whose hook names the session.
+- **Recorded usage** of OpenCode and Muse in the last 30 days, read on request ([tool-usage.ts](../packages/applications/tool-usage.ts)).
+
+**Defects found in this work before it was finished, each fixed.**
+
+- The built app did not start: a new package loads its own files in a way the bundler cannot follow, so the service stopped. All unit tests had passed. The [build settings](../scripts/build-config.mjs) now name another entry of that package.
+- Removing an entry from a tool's list also removed the owner's comment beside it.
+- A prompt was pasted at once when the owner had taken longer than 20 seconds to answer a question of the tool.
+
+**Verification** (finished 23 December 2026; macOS 27.0 arm64, uncommitted changes on `fe4f9b9`, stand-in programs only):
+
+- `npm run typecheck` and `npm run build`: passed.
+- `npm test`, as three shards with `--maxWorkers=2`: 128 files passed and 3 skipped; 1,832 tests passed and 6 skipped. New are [tool-signals](../tests/tool-signals.test.ts), [tool-follower](../tests/tool-follower.test.ts), [tool-integrations](../tests/tool-integrations.test.ts) and [tool-usage](../tests/tool-usage.test.ts); [agent-tools](../tests/agent-tools.test.ts) and [attention](../tests/attention.test.ts) grew.
+- `npm run test:release`: 18 passed.
+- All nine desktop journeys passed, in two parallel lanes. The workbench journey now also reads the question for all tools, starts a stand-in named `gemini` with a prompt, follows its status through Topsl's real hook file, and opens its session again.
+- An earlier full run failed three plugin tests. The fault was in the tests: they started a helper program with Electron as an application instead of as Node. They were corrected, and the full suite was run again.
+- Not run: `scripts/campaign-packaged-test.mjs`. It now turns the graphics-card drawing off before it reads a terminal, and only its syntax was checked.
+
+**Not established.**
+
+- **Real tools.** None was opened, and no real settings file was changed. The arguments, settings files, hook formats and records come from Orca's source. The tests run each hook command and load each plugin in temporary folders, with events written for the test.
+- **Windows and Linux.** There are no status hooks and no login shell on Windows, and the journey steps are skipped there. Nothing has run on Linux.
+- **Packaged builds and remote CI.**
+
+**Known limits.**
+
+- Without prompts, a tool can do anything the owner's account can. Topsl does not sandbox it.
+- After the question for all tools, a program that changed on disk opens unasked.
+- A starting prompt passed as an argument can be seen by other programs on the computer while the tool runs.
+- Trust that Topsl added for a project folder stays in the tool's settings.
+- Status is what the tool says. Kiro's approval questions show as **Working**. OpenCode versions with the older plugin interface report through the terminal only.
+- Copies hold only what is committed. Installed packages and ignored settings files are missing until the tool or the owner adds them.
+
+## Tabs and split panes — 23 December 2026
+
+**Requested by the owner:** "yes, add split panes and tabs", for terminals and diffs, after the [comparison of the two interfaces](Orca_Comparison.md#what-orcas-interface-runs-on). The [design](Topsl_Design.md#207-native-terminal-experience) has the decisions.
+
+**Implemented** on **Provider tools**, in place of the single terminal:
+
+- **Tabs and panes** ([model](../packages/domain/pane-layout.ts), [page](../apps/desktop/renderer/components/pane-area.tsx)). Every running terminal of the project has a tab. Panes split with a button, from the palette, or by dragging a tab to an edge. The line between them moves by mouse or arrow keys. **Fill the page** hides the rest of the page.
+- **Changes in a folder** ([reader](../packages/workspace/folder-changes.ts), [tab](../apps/desktop/renderer/components/folder-changes.tsx)). The tab lists the files that differ and shows each one's line diff, for a tool's copy or the project folder.
+- **Remembered layout**, per project, in the encrypted database.
+- **Shortcuts** for the previous and next tab and the next pane. They also work inside a terminal.
+
+The buttons **Show active native terminal** and **Show** *tool* are gone; the tabs replace them.
+
+**Verification** (23 December 2026; macOS 27.0 arm64, uncommitted changes on `fe4f9b9`):
+
+- `npm run typecheck`, `npm run build` and `git diff --check` passed. `npm run test:release` passed 18 of 18.
+- The full unit suite in three parts (`npm test -- --shard=1/3` to `3/3`): 1,894 passed, 6 skipped, none failed.
+- All nine desktop journeys passed (`npm run test:desktop -- scripts/desktop-….mjs`). The workbench journey has 39 checks. With stand-in tools it splits a pane, drags a tab to an edge, moves the line and changes panes by keyboard, opens changes with a diff, fills the page, reloads it, joins panes and uses a 780-pixel window. The main journey opens a stand-in Claude Code, reloads the page and finds its tab and permission mode again.
+- Screenshots were looked at in both themes and in the narrow window.
+
+**Defects found by these runs and fixed before the final one:**
+
+- The page was not told about open Codex and Claude Code terminals. Their heading lost the permission mode, and after a reload a running one would have been marked as ended. The service now sends the open terminals with every state, and whenever they change.
+- A test in `workflow-service` read the stand-in's record without waiting for it. It failed at times on the code from before this work too (1 of 3 runs). It now waits.
+
+Three scripts that are run by hand (`campaign-ui-test`, `campaign-packaged-test` and `campaign-inspection`) looked for the removed buttons. They were adapted, but only their syntax was checked.
+
+**Not established.**
+
+- **Real tools.** The terminals ran stand-in programs.
+- **Windows and Linux**, including their shortcuts inside a terminal, packaged builds and remote CI.
+- **Screen readers.** Tabs, panes and lines have names and roles, but no screen reader was used.
+- **Many busy terminals at once**, and very large repositories.
+
+**Known limits.**
+
+- Topsl's sessions do not open in tabs, and a tab cannot move to another window.
+- Terminals do not come back after a restart. Only the changes tabs and the sizes do.
+- A changes tab shows the folder at the moment it was read. It lists up to 500 files, and names binary files and files over 500 KB without a diff.
+- The changes in the project folder are compared with its last commit, so work that a tool commits there disappears from the list. In a tool's copy, commits stay in the list.
+
+## Other agent tools: no question, plan limits and Windows — 23 December 2026
+
+**Requested by the owner:** "close the first three differences" that the [comparison](Orca_Comparison.md#other-agent-tools) listed. The [design](Topsl_Design.md#514-other-agent-tools-in-a-project-terminal) has the changed rules.
+
+**Implemented.**
+
+- **No question.** Tools open at once, in the way set under **How tools open**. The text beside the button says when a tool works without prompts and with the shell's API keys. **Ask before each program opens for the first time** is off by default and shows the earlier dialog for each program.
+- **Plan limits** of 12 tools ([tool-limits.ts](../packages/applications/tool-limits.ts), [runtime](../packages/runtime/tool-limits.ts)). They are read on request, or every 15 minutes if the owner turns that on. The sidebar shows a tool once 80% of a limit is used. The values stay in memory.
+
+| Source | Tools |
+| --- | --- |
+| The tool's own command | Antigravity (from 1.5.22), Muse (from 1.4.13), and Grok for a sign-in that is not xAI's |
+| The GitHub CLI, or what Copilot itself last heard | Copilot |
+| The sign-in the tool stored | Cursor, Grok, Kimi, OpenCode Go, ZCode, and Gemini CLI if the owner includes it |
+| An API key from the shell | DeepSeek Harness, MiniMax Code, Mistral Vibe (its own files and keychain entry come first), OpenCode Go if its files have none |
+
+- **Gemini CLI is off by default.** [Google's terms](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md), read on 23 December 2026, call this use of its sign-in a violation that may end in suspension of the account. The setting says so.
+- **Windows.** The status hook is a command script with a small reader that runs in Topsl's own program ([tool-plugins.ts](../packages/applications/tool-plugins.ts)). Each tool gets the command form that its own shell reads ([tool-integrations.ts](../packages/applications/tool-integrations.ts)). Tools start through PowerShell, with the owner's profile and variables ([tool-launch.ts](../packages/applications/tool-launch.ts)). The search also reads the current path from the registry. A starting prompt is always pasted there.
+
+**A defect found in this work before it was finished, and fixed:** closing Topsl while the system asked about its keychain would have waited longer than the service allows. Closing now ends such a program.
+
+**Verification** (23 December 2026; macOS 27.0 arm64, uncommitted changes on `fe4f9b9`):
+
+- `npm run typecheck`, `npm run build` and `git diff --check` passed. `npm run test:release` passed 18 of 18.
+- The full unit suite in three parts (`npm test -- --shard=1/3` to `3/3`): 1,864 passed, 4 failed, 6 skipped. All four failures were time limits on a very busy computer (load average 65 to 150):
+  - One test each in `markdown` and `workflow-service` passed when run alone.
+  - "more than 20,000 identified partial deltas…" in `campaign-apps-providers-runtime` failed twice more, then passed 3 of 3 runs. The code from before this work passed 3 of 3 with the same processor time.
+  - "the upgrade refuses to run beneath another writer…" in `proxy-retirement` also fails on the code from before this work. Its own limit is 20 seconds, and it does about 19 seconds of work, mostly waiting on purpose. With a longer limit it passed on both.
+- All nine desktop journeys passed. The workbench journey first failed 2 of its 31 checks, because the script did not wait for a setting to be stored. The script was corrected, and the second run passed all 31.
+
+These runs were made before [tabs and split panes](#tabs-and-split-panes--23-december-2026) were added. That section has the later ones.
+
+**Not established.**
+
+- **Real services and sign-ins.** No real sign-in, key or keychain was read, and no service was asked. The addresses, requests and answers come from Orca's source. The tests use made-up sign-ins in temporary folders and a stand-in for the network.
+- **Terms.** Only Google's were read. Whether the other services allow this use is unknown.
+- **Windows.** Nothing ran there. The tests check the commands, settings and scripts as text on macOS, and run only the reader. Whether each tool accepts its command, and whether PowerShell and the registry behave as expected, is untested.
+- **Real tools, Linux, packaged builds and remote CI.**
+
+**Known limits.**
+
+- Topsl renews no sign-in in a tool's files. An expired one is reported until the tool signs in again. For Gemini CLI alone, Topsl gets a fresh one for the single reading and does not keep it.
+- Cursor may keep its sign-in in the keychain only. Then its limits are read when the owner asks, not every 15 minutes.
+- Not covered: MiniMax's service for China, a ZCode key in the system's keychain, ZCode team plans, Mistral's browser sign-in, OpenCode's console sign-in and cookies, Kimi with a server of its own, and Cursor's encrypted app storage.
+- These services are not documented for this use and can change without notice.
+- The known limits of the [earlier version](#other-agent-tools-defaults-prompts-and-status--22-december-2026) still apply. A changed program always opens unasked, unless the owner turned the question on.
+
+## Terminals drawn by the graphics card — 22 December 2026
+
+**Requested by the owner:** find out what Orca's interface runs on, and use it if it is better. [It runs on the same foundation](Orca_Comparison.md#what-orcas-interface-runs-on) as Topsl. Its way of drawing terminals is better, and was adopted.
+
+**Implemented.** Terminals are drawn with WebGL ([terminal-renderer.ts](../apps/desktop/renderer/state/terminal-renderer.ts)). Without a graphics card, with one emulated in software, or once the connection to it is lost, xterm.js draws page elements as before. **Settings → Appearance → Draw terminals with the graphics card** turns it off, also for open terminals. Test profiles start with it off, because the journeys read terminal text from the page.
+
+**Measurement** (Electron on an Apple M5, four rounds in alternating order, 24 seconds in all):
+
+| | Page elements | Graphics card |
+| --- | --- | --- |
+| Processor time of the page for one full-screen redraw | 21.8–23.0 ms | 3.2–4.0 ms |
+| Frames shown each second | 60 | 60 |
+| Showing 15,000 lines of output | 34–59 ms | 39–48 ms |
+
+So it saves processor time while a tool repaints its screen. It did not make output appear faster.
+
+**Verification** (22 and 23 December 2026, macOS 27.0 arm64): the workbench journey turns the setting on for an open terminal, finds it drawn by the graphics card, turns it off and reads the same text from the page. A unit test covers which graphics cards count as software. The runs are those listed [above](#other-agent-tools-defaults-prompts-and-status--22-december-2026).
+
+**Not established:** Windows, Linux, several displays, waking from sleep, and long use with many terminals.

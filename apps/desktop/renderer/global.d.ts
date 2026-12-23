@@ -4,6 +4,8 @@ declare global {
     topsl: {
       command: (command: Command) => Promise<any>;
       subscribe: (callback: (event: any) => void) => () => void;
+      /** The path on disk of a dropped or pasted file; "" when it has none. */
+      pathForFile?: (file: File) => string;
     };
   }
 }

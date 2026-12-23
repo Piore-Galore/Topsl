@@ -9,6 +9,9 @@ import {
 import { loopCommands } from "./loop-commands";
 import { sessionCommands } from "./session-commands";
 import { importCommands } from "./import-commands";
+import { composerCommands } from "./composer";
+import { agentToolCommands } from "./agent-tools";
+import { paneCommands } from "./pane-layout";
 import { connectionCommands, nativeCommands } from "./native-commands";
 import {
   advancedCreateSchema,
@@ -59,6 +62,9 @@ export const commandSchema = z.discriminatedUnion("type", [
   ...orchestrationCommands,
   ...loopCommands,
   ...importCommands,
+  ...composerCommands,
+  ...agentToolCommands,
+  ...paneCommands,
   ...sessionCommands,
   ...connectionCommands,
   ...nativeCommands,
@@ -708,12 +714,17 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state") }),
   z.object({
     type: z.literal("unlock"),
-    passphrase: z.string().min(12).max(1024),
+    // Absent for a vault the OS credential store unlocks ("Try again").
+    passphrase: z.string().min(12).max(1024).optional(),
+    /** True only from "Create vault"; a passphrase never creates one otherwise. */
+    create: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("theme"),
     theme: z.enum(["paper", "night", "system"]),
   }),
+  /** Whether terminals may draw with the graphics card. */
+  z.object({ type: z.literal("terminal-gpu-set"), enabled: z.boolean() }),
   z.object({
     type: z.literal("auto-accept-set"),
     level: z.enum(autoAcceptLevels),
@@ -721,6 +732,18 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("agent-jobs-set"),
     enabled: z.boolean(),
+  }),
+  /** Hides the setup checklist, or shows it again from Settings. */
+  z.object({
+    type: z.literal("setup-dismiss"),
+    dismissed: z.boolean(),
+  }),
+  /** What Topsl notifies the owner about, and whether running work keeps the computer awake. */
+  z.object({
+    type: z.literal("attention-settings-set"),
+    needsYou: z.boolean(),
+    finished: z.boolean(),
+    keepAwake: z.boolean(),
   }),
   z.object({
     type: z.literal("claude-transcript-read-set"),
@@ -851,6 +874,19 @@ export const commandSchema = z.discriminatedUnion("type", [
     rows: z.number().int().min(5).max(200),
   }),
   z.object({ type: z.literal("terminal-close"), id }),
+  // Handled wholly by the main process: checked by external-links.ts, then
+  // confirmed in a native dialog that shows the full address.
+  z.object({
+    type: z.literal("open-external"),
+    url: z.string().min(1).max(2048),
+  }),
+  // Main-process only, and available while the vault is locked.
+  z.object({ type: z.literal("diagnostics-reveal") }),
+  z.object({
+    type: z.literal("diagnostics-export"),
+    // `preview` returns the report text; `save` writes that same text.
+    step: z.enum(["preview", "save"]),
+  }),
   z.object({
     type: z.literal("configuration-read"),
     provider: z.enum(["codex", "claude"]),

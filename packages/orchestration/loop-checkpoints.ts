@@ -200,7 +200,7 @@ export function nativeAllowanceLimits(
       provider: "native",
       kind: "quota",
       quotaOwner: owner,
-      detail: `${route.connectionLabel} reported its usage limit${wait ? ` (since ${wait.since})` : ""}. ${sharing.length > 1 ? `${[...new Set(sharing.map((r) => r.routeAlias))].join(", ")} share this allowance and wait together.` : `${route.routeAlias} waits on it.`} Resume the allowance under Native tasks when it is available.`,
+      detail: `${route.connectionLabel} reported its usage limit${wait ? ` (since ${wait.since})` : ""}. ${sharing.length > 1 ? `${[...new Set(sharing.map((r) => r.routeAlias))].join(", ")} share this allowance and wait together.` : `${route.routeAlias} waits on it.`} Resume the allowance under Topsl agent tasks when it is available.`,
       retryAt: null,
     });
   }

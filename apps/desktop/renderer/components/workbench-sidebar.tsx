@@ -7,6 +7,11 @@ import {
 import type { ProjectThreads } from "../state/threads";
 import { ActionButton } from "./action-button";
 import { AtlasIcon, Brand } from "./atlas";
+import { AllowanceChip } from "./allowance-chip";
+import {
+  shortcutById,
+  shortcutKeys,
+} from "../../../../packages/domain/shortcuts";
 
 const kindMark = { session: "◆", "goal-loop": "↻", endless: "∞" } as const;
 const kindTitle = {
@@ -110,6 +115,7 @@ export function WorkbenchSidebar({
   selectView,
   addProject,
   palette,
+  mac,
   threads,
   threadId,
   openThread,
@@ -126,6 +132,8 @@ export function WorkbenchSidebar({
   selectView: (view: ProjectView, projectId: string) => void;
   addProject: () => void;
   palette: () => void;
+  /** Whether shortcut hints use the Command key. */
+  mac: boolean;
   threads: Record<string, ProjectThreads>;
   threadId: string | null;
   /** Opens a thread of a project, or that project's New session page with none. */
@@ -380,6 +388,14 @@ export function WorkbenchSidebar({
           {globalLink("connections")}
           {globalLink("settings")}
         </nav>
+        <AllowanceChip
+          allowances={state.allowances ?? []}
+          tools={state.agentTools?.limits}
+          open={() => {
+            navigate("providers");
+            close();
+          }}
+        />
         <ActionButton
           className="palette-key"
           onClick={() => {
@@ -388,7 +404,7 @@ export function WorkbenchSidebar({
           }}
         >
           Command palette{" "}
-          <kbd>{state.platform.startsWith("darwin") ? "⌘" : "Ctrl"} K</kbd>
+          <kbd>{shortcutKeys(shortcutById("palette"), mac)}</kbd>
         </ActionButton>
         <small>Topsl {state.version}</small>
       </div>

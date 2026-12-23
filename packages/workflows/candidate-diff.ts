@@ -5,6 +5,14 @@ import {
   type CandidateFile,
   type CandidateSnapshot,
 } from "./candidates";
+import {
+  fileDiffSummary,
+  lineDiff,
+  splitLines,
+  type FileDiff,
+  type FileDiffKind,
+  type LineDiff,
+} from "../domain/line-diff";
 
 export interface DiffLine {
   line: number;
@@ -184,5 +192,133 @@ export function candidateDiff(
       lines: 1000,
       perFileBytes: 500_000,
     },
+  };
+}
+
+const executable = (file: CandidateFile | undefined) =>
+  ((file?.mode ?? 0) & 0o111) !== 0;
+
+/** Files larger than this are named, not compared line by line. */
+export const FILE_DIFF_MAX_BYTES = 500_000;
+
+/**
+ * One file's line diff between two stored candidates, computed over the full
+ * protected text. It never reads the live workspace. The two candidates need
+ * only share a project: a goal's baseline may be an earlier goal's result,
+ * so the caller decides which pair it may compare.
+ */
+export function candidateFileDiff(
+  store: Store | undefined,
+  baseline: CandidateSnapshot,
+  candidate: CandidateSnapshot,
+  filePath: string,
+): FileDiff {
+  if (baseline.projectId !== candidate.projectId)
+    throw new Error("A diff cannot cross a project boundary.");
+  const name = candidateRelativePath(filePath);
+  const live = (snapshot: CandidateSnapshot) =>
+    new Map(snapshot.files.filter((f) => f.hash).map((f) => [f.path, f]));
+  const before = live(baseline),
+    after = live(candidate);
+  let old = before.get(name);
+  const next = after.get(name);
+  if (!old && !next) throw new Error("That file is not part of this change.");
+  let previousPath: string | null = null;
+  let kind: FileDiffKind = !old
+    ? "added"
+    : !next
+      ? "deleted"
+      : old.hash !== next.hash
+        ? "modified"
+        : executable(old) !== executable(next)
+          ? "mode-only"
+          : "unchanged";
+  if (kind === "added" && next) {
+    // A path the candidate recorded as renamed, or the one removed path with
+    // the same content, is compared with where the file used to be.
+    const recorded = candidate.changes?.find(
+      (c) => c.kind === "renamed" && c.path === name,
+    )?.previousPath;
+    const gone = (p: string | undefined) =>
+      p && before.has(p) && !after.has(p) ? p : undefined;
+    const same = [...before.values()].filter(
+      (f) => f.hash === next.hash && !after.has(f.path),
+    );
+    const from =
+      gone(recorded) ?? (same.length === 1 ? same[0].path : undefined);
+    if (from) {
+      previousPath = from;
+      old = before.get(from);
+      kind = "renamed";
+    }
+  }
+  const contentChanged = (old?.hash ?? null) !== (next?.hash ?? null);
+  const mode =
+    old && next && executable(old) !== executable(next)
+      ? executable(next)
+        ? ("executable" as const)
+        : ("not-executable" as const)
+      : null;
+  const text = (
+    snapshot: CandidateSnapshot,
+    file: CandidateFile | undefined,
+  ): string[] | "binary" | "too-large" => {
+    if (!file?.hash) return [];
+    if (file.type === "binary") return "binary";
+    if (file.bytes > FILE_DIFF_MAX_BYTES) return "too-large";
+    const bytes = candidateFileBytes(snapshot, file, store);
+    if (!bytes) return [];
+    if (bytes.includes(0)) return "binary";
+    try {
+      return splitLines(
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      );
+    } catch {
+      return "binary";
+    }
+  };
+  const empty: LineDiff = {
+    hunks: [],
+    added: 0,
+    removed: 0,
+    omittedLines: 0,
+    approximate: false,
+  };
+  let unavailable: FileDiff["unavailable"] = null;
+  let diff = empty;
+  if (contentChanged) {
+    const oldText = text(baseline, old),
+      newText = text(candidate, next);
+    if (oldText === "binary" || newText === "binary") unavailable = "binary";
+    else if (oldText === "too-large" || newText === "too-large")
+      unavailable = "too-large";
+    else diff = lineDiff(oldText, newText);
+  }
+  const movedTo =
+    kind === "deleted" && old
+      ? [...after.values()].filter(
+          (f) => f.hash === old!.hash && !before.has(f.path),
+        )
+      : [];
+  return {
+    path: name,
+    kind,
+    previousPath,
+    unavailable,
+    ...diff,
+    summary:
+      (movedTo.length === 1
+        ? `Renamed to ${movedTo[0].path}; the new path shows any change. `
+        : "") +
+      fileDiffSummary({
+        kind,
+        previousPath,
+        unavailable,
+        mode,
+        contentChanged,
+        added: diff.added,
+        removed: diff.removed,
+        approximate: diff.approximate,
+      }),
   };
 }

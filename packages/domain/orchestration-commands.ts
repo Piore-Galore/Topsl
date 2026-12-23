@@ -187,4 +187,30 @@ export const orchestrationCommands = [
   z.object({ type: z.literal("orchestration-accept"), goalId: id, commandId }),
   /** Writes the accepted candidate into the project folder after native confirmation. */
   z.object({ type: z.literal("orchestration-apply"), goalId: id, commandId }),
+  /**
+   * One changed file's line diff between a goal's baseline and its current
+   * candidate. Read-only; the service resolves both from the goal.
+   */
+  z.object({
+    type: z.literal("orchestration-candidate-diff"),
+    goalId: id,
+    path: z.string().min(1).max(4096),
+  }),
+  /** The same for a loop: its starting content against the accepted checkpoint. */
+  z.object({
+    type: z.literal("loop-checkpoint-diff"),
+    runId: id,
+    path: z.string().min(1).max(4096),
+  }),
+  /** What committing a goal's applied files would contain. Read-only. */
+  z.object({ type: z.literal("goal-commit-preview"), goalId: id }),
+  /**
+   * Commits the files Topsl applied for this goal, after native confirmation
+   * of the folder, branch, files and message. Nothing is pushed.
+   */
+  z.object({
+    type: z.literal("goal-commit"),
+    goalId: id,
+    message: z.string().min(1).max(10000),
+  }),
 ] as const;

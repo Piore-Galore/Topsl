@@ -7,12 +7,65 @@ import {
 } from "node:crypto";
 import { readFile, writeFile, mkdir, rename, access } from "node:fs/promises";
 import path from "node:path";
+import type { VaultStatus } from "../../packages/domain/types";
 interface VaultFile {
   method: "os" | "passphrase";
   data: string;
   salt?: string;
   iv?: string;
   tag?: string;
+}
+function secureOSStore(): boolean {
+  return (
+    safeStorage.isEncryptionAvailable() &&
+    (process.platform !== "linux" ||
+      safeStorage.getSelectedStorageBackend() !== "basic_text")
+  );
+}
+/**
+ * What the lock screen needs to know before anything is opened. It only
+ * reads: no directory, file or key is created, and any failure reads as the
+ * most cautious answer (a vault that exists in a format Topsl cannot name).
+ */
+export async function vaultStatus(directory: string): Promise<VaultStatus> {
+  let osStoreAvailable = false;
+  try {
+    osStoreAvailable = secureOSStore();
+  } catch {
+    /* Reported as unavailable. */
+  }
+  try {
+    const text = await readFile(path.join(directory, "vault.json"), "utf8");
+    let method: VaultStatus["method"] = null;
+    try {
+      const value = JSON.parse(text);
+      if (value?.method === "os" || value?.method === "passphrase")
+        method = value.method;
+    } catch {
+      /* Present but unreadable: it exists, in no format Topsl names. */
+    }
+    return { exists: true, method, osStoreAvailable };
+  } catch (e: any) {
+    return { exists: e?.code !== "ENOENT", method: null, osStoreAvailable };
+  }
+}
+/**
+ * Why an unlock request must not reach `openVault`, or null. A passphrase
+ * creates a vault only from "Create vault", so a passphrase typed to unlock
+ * can never become the key of a new vault, and "Create vault" never applies
+ * to a vault that exists.
+ */
+export function unlockRefusal(
+  status: VaultStatus,
+  request: { passphrase?: string; create?: boolean },
+): string | null {
+  if (request.create && status.exists)
+    return "A vault already exists on this computer. Unlock it instead; Topsl does not replace it.";
+  if (request.create && !request.passphrase)
+    return "Enter a passphrase of at least 12 characters to create the vault.";
+  if (request.passphrase && !request.create && !status.exists)
+    return "There is no vault to unlock yet. Create one first.";
+  return null;
 }
 export async function openVault(
   directory: string,
@@ -30,10 +83,7 @@ export async function openVault(
   } catch (e: any) {
     if (e.code !== "ENOENT") throw e;
   }
-  const secureOS =
-    safeStorage.isEncryptionAvailable() &&
-    (process.platform !== "linux" ||
-      safeStorage.getSelectedStorageBackend() !== "basic_text");
+  const secureOS = secureOSStore();
   if (existing?.method === "os") {
     if (!secureOS)
       throw new Error(

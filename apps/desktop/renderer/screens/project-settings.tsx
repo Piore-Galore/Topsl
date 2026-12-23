@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PagePurpose } from "../components/page-purpose";
 import type { Project } from "../../../../packages/domain/types";
 import { summarizeUsage } from "../../../../packages/domain/usage";
 import { UsageBudget } from "../components/reporting";
@@ -61,6 +62,7 @@ export function ProjectSettings({
       <div className="page-heading">
         <div>
           <h1>Project settings</h1>
+          <PagePurpose view="project-settings" />
         </div>
       </div>
       {notice === "synchronization-retired" && (

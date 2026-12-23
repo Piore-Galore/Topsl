@@ -1,0 +1,86 @@
+/* xterm names its own element "terminal" too, so the panel's box is addressed
+   as the panel's child. The padding belongs to xterm's element, which is where
+   its fitting reads it. */
+.terminal-panel > .terminal {
+  height: 360px;
+}
+.terminal-panel .xterm {
+  height: 100%;
+  padding: 10px 0 10px 10px;
+}
+.terminal-panel .xterm .xterm-viewport {
+  background-color: transparent;
+}
+.terminal-panel > .muted {
+  color: var(--sidebar-muted);
+  margin: 6px 12px;
+}
+.terminal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.terminal-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  border-bottom: 1px solid var(--sidebar-line);
+  font-size: 12px;
+}
+.terminal-find input {
+  flex: 1 1 160px;
+  min-width: 120px;
+  padding: 4px 8px;
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  border: 1px solid var(--sidebar-line);
+  border-radius: 5px;
+  font: inherit;
+}
+.terminal-find input::placeholder {
+  color: var(--sidebar-muted);
+}
+.terminal-find input:focus-visible,
+.terminal-find button:focus-visible,
+.terminal-actions button:focus-visible {
+  outline: 2px solid var(--terminal-cursor);
+  outline-offset: 1px;
+}
+.terminal-find button {
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  border-color: var(--sidebar-line);
+  font-size: 12px;
+}
+.terminal-find button:disabled {
+  color: var(--sidebar-muted);
+}
+.terminal-find-count {
+  min-width: 78px;
+  color: var(--sidebar-muted);
+  font-variant-numeric: tabular-nums;
+}
+.terminal-notice {
+  margin: 2px 2px 0;
+  min-height: 1.3em;
+}
+.diagnostics-actions .actions {
+  margin-top: 8px;
+}
+.diagnostics-preview {
+  margin-top: 12px;
+}
+.diagnostics-preview textarea {
+  width: 100%;
+  min-height: 220px;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre;
+}
+.diagnostics-error {
+  color: var(--danger);
+}

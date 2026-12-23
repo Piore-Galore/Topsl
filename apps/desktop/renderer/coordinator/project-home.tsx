@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Freshness } from "../components/freshness";
+import { PagePurpose } from "../components/page-purpose";
+import { SetupChecklist } from "../components/setup-checklist";
 import { useDraft } from "../state/drafts";
 import { ScopedReadFence, useScopedRefresh } from "../state/scoped";
 import type {
@@ -12,6 +14,10 @@ import {
   type HistoryReference,
   type ReferenceOmissions,
 } from "../../../../packages/domain/history-imports";
+import {
+  noCoordinatorReason,
+  sendGate,
+} from "../../../../packages/domain/composer";
 import { Composer } from "./composer";
 import {
   CoordinatorPicker,
@@ -19,7 +25,7 @@ import {
   providerName,
   rolePurposes,
 } from "./session-panes";
-import { ComposerModes } from "./session-thread";
+import { ComposerModes, composerModeHints } from "./session-thread";
 import {
   CheckFields,
   Errors,
@@ -134,6 +140,7 @@ export function ReferenceCard({
 export function ProjectHome({
   projectId,
   projectName,
+  projectPath,
   onThread,
   attachment,
   onAttachment,
@@ -207,9 +214,32 @@ export function ProjectHome({
     : "Auto";
   const checks = checksFrom(check);
   const { submit, busy } = useSubmission();
+  // Readiness reaches this page up to two seconds late, so an empty list is
+  // read once more before Send is blocked. Later changes arrive through
+  // useRuntimeRefresh and lift the block by themselves.
+  const unready = !!snapshot && !readyRoutes.length;
+  const [rechecked, setRechecked] = useState(false);
+  useEffect(() => {
+    if (!unready) {
+      setRechecked(false);
+      return;
+    }
+    let live = true;
+    refresh()
+      .catch(() => {})
+      .finally(() => live && setRechecked(true));
+    return () => {
+      live = false;
+    };
+  }, [unready, projectId]);
+  const gate = sendGate({
+    loaded: !!snapshot,
+    readyRoutes: readyRoutes.length,
+    rechecked,
+  });
   async function send() {
     const message = text.trim();
-    if (!message) return;
+    if (!message || gate !== "ready") return;
     const started = await submit(() =>
       run("start", {
         type: "session-create",
@@ -252,21 +282,15 @@ export function ProjectHome({
           {projectName && <span className="muted">{projectName}</span>}
         </div>
       </header>
+      <PagePurpose view="coordinator" />
       <Freshness state={freshness} retry={freshness.retry} />
       <Errors errors={errors} />
-      {snapshot && !readyRoutes.length && (
-        <p role="status" className="session-attention">
-          <span>
-            No provider can coordinate yet. Qualify Codex or Claude Code under
-            Providers first; a message sent before then is not answered.
-          </span>
-          {openProviders && (
-            <button type="button" onClick={openProviders}>
-              Open Providers
-            </button>
-          )}
-        </p>
-      )}
+      <SetupChecklist
+        compact
+        projectId={projectId}
+        engineReady={snapshot ? readyRoutes.length > 0 : undefined}
+        openProviders={openProviders}
+      />
       {attachment &&
         (excerpt ? (
           <ReferenceCard
@@ -297,7 +321,20 @@ export function ProjectHome({
         onSend={() => void send()}
         sending={busy}
         // Starting before the attached import is read would drop the reference.
-        loading={!!attachment && !excerpt && !excerptError}
+        loading={
+          (!!attachment && !excerpt && !excerptError) || gate === "checking"
+        }
+        blockedReason={gate === "blocked" ? noCoordinatorReason : null}
+        blockedAction={
+          openProviders && (
+            <button type="button" onClick={openProviders}>
+              Open Providers
+            </button>
+          )
+        }
+        projectId={projectId}
+        projectPath={projectPath}
+        note={<span aria-live="polite">{composerModeHints[composerMode]}</span>}
         sendLabel="Start session"
         placeholder={
           excerpt
@@ -310,11 +347,28 @@ export function ProjectHome({
           onChange={setComposerMode}
           name="home-composer-mode"
         />
+        <label className="tiny composer-kind">
+          New goals produce{" "}
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as "code" | "information")}
+          >
+            <option value="code">Code changes</option>
+            <option value="information">Information only</option>
+          </select>
+        </label>
         <button
           type="button"
           className="team-summary-button"
           aria-expanded={customizing}
           aria-controls="session-setup"
+          // Starts with the summary, which is what the owner looks for; the
+          // visible "Options" label is part of the name.
+          aria-label={`Coordinator: ${coordinatorSummary} · Team: ${
+            team === "automatic"
+              ? "Automatic"
+              : `Custom (${roster.length + ownRoles.length})`
+          } · Options`}
           onClick={() => {
             // Runtime changes reach this page up to two seconds late; the
             // picker reads the routes afresh when it opens.
@@ -322,40 +376,27 @@ export function ProjectHome({
             setCustomizing(!customizing);
           }}
         >
-          Coordinator: {coordinatorSummary} · Team:{" "}
-          {team === "automatic"
-            ? "Automatic"
-            : `Custom (${roster.length + ownRoles.length})`}
+          <span className="options-label">Options</span>{" "}
+          <span className="options-summary">
+            Coordinator: {coordinatorSummary} · Team:{" "}
+            {team === "automatic"
+              ? "Automatic"
+              : `Custom (${roster.length + ownRoles.length})`}
+          </span>
+          <span className="options-chevron" aria-hidden="true" />
         </button>
-        <details className="composer-options-panel">
-          <summary>
-            Options
-            {kind === "information" ? " · information only" : ""}
-            {kind === "code" && checks.length ? " · required check" : ""}
-          </summary>
-          <label>
-            New goals produce{" "}
-            <select
-              value={kind}
-              onChange={(e) =>
-                setKind(e.target.value as "code" | "information")
-              }
-            >
-              <option value="code">Code changes</option>
-              <option value="information">Information only</option>
-            </select>
-          </label>
-          {kind === "code" && (
-            <fieldset>
-              <legend>Required check (optional)</legend>
-              <p className="muted">
-                Runs against the integrated candidate after review; acceptance
-                needs its passing result.
-              </p>
-              <CheckFields draft={check} setDraft={setCheck} />
-            </fieldset>
-          )}
-        </details>
+        {kind === "code" && (
+          <details className="composer-options-panel">
+            <summary>
+              Required check{checks.length ? " · set" : " (optional)"}
+            </summary>
+            <p className="muted">
+              Runs against the integrated candidate after review; acceptance
+              needs its passing result.
+            </p>
+            <CheckFields draft={check} setDraft={setCheck} />
+          </details>
+        )}
       </Composer>
       {customizing && snapshot && (
         <div className="session-setup" id="session-setup">

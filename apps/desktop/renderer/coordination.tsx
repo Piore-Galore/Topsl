@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { PagePurpose } from "./components/page-purpose";
 import type {
   AdvancedSection,
   ProjectView,
@@ -103,6 +104,7 @@ export function Coordination({
         <div className="page-heading">
           <div>
             <h1>Provider tools</h1>
+            <PagePurpose view="sessions" />
           </div>
         </div>
         {sessionsContent}

@@ -1,4 +1,19 @@
 import { useState } from "react";
+import { DiffFileList, NoteItem } from "../components/diff-view";
+import { CommitLine, GoalCommit } from "../components/goal-commit";
+import { drafts, useDraft } from "../state/drafts";
+import {
+  appendToDraft,
+  composeDiffNotes,
+  currentDiffNotes,
+  diffNotesKey,
+  earlierDiffNotes,
+  parseDiffNotes,
+  removeDiffNote,
+  saveDiffNote,
+  serializeDiffNotes,
+  type DiffNote,
+} from "../../../../packages/domain/diff-notes";
 import { MemberCard, RoleEditor, teamLine } from "./role-editor";
 import {
   CheckFields,
@@ -393,7 +408,8 @@ export function GoalCard({
             <p className="muted">
               Topsl writes the accepted files only when the folder has no
               uncommitted or untracked changes and still matches the goal's
-              starting point. Nothing is committed.
+              starting point. Applying commits nothing; you can commit the
+              applied files afterwards.
             </p>
             <button
               type="button"
@@ -415,6 +431,12 @@ export function GoalCard({
           {view.application.detail}
         </p>
       )}
+      {view.application?.state === "applied" &&
+        (view.application.commit ? (
+          <CommitLine commit={view.application.commit} />
+        ) : (
+          <GoalCommit goalId={g.id} />
+        ))}
     </article>
   );
 }
@@ -711,9 +733,57 @@ const failedChecks = (view: any): any[] =>
 const checkFailureAdvice =
   "This candidate cannot be accepted while a required check fails. Running the check again re-runs the same candidate. To change the code, stop this goal and send a Work message that says what to fix; a new goal starts from the latest accepted result.";
 
+/**
+ * The owner's notes on the diff, kept with the window's other drafts. They
+ * become message text only when the owner adds them to the composer, and are
+ * sent only when the owner sends that message.
+ */
+function useGoalNotes(g: any) {
+  const [stored, setStored] = useDraft(diffNotesKey(g.projectId, g.id));
+  const [status, setStatus] = useState("");
+  const notes = parseDiffNotes(stored);
+  const update = (next: DiffNote[]) => setStored(serializeDiffNotes(next));
+  const current = currentDiffNotes(notes, g.candidateId);
+  return {
+    current,
+    earlier: earlierDiffNotes(notes, g.candidateId),
+    status,
+    save: (note: DiffNote) => {
+      setStatus("");
+      update(saveDiffNote(notes, note));
+    },
+    remove: (id: string) => {
+      setStatus("");
+      update(removeDiffNote(notes, id));
+    },
+    addToMessage: () => {
+      if (!current.length) return;
+      // The session's composer draft; a goal's conversation is its session.
+      const composer = `${g.projectId}:session:${g.conversationId}`;
+      drafts.set(
+        composer,
+        appendToDraft(drafts.get(composer), composeDiffNotes(current)),
+      );
+      update(earlierDiffNotes(notes, g.candidateId));
+      setStatus(
+        `${current.length} ${current.length === 1 ? "note" : "notes"} added to the message. Review it, then send it yourself.`,
+      );
+      requestAnimationFrame(() => {
+        const field = document.querySelector<HTMLTextAreaElement>(
+          ".thread-composer textarea",
+        );
+        if (!field) return;
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
+    },
+  };
+}
+
 /** What the goal changed: its candidate, choices made, and the folder outcome. */
 export function ChangesPane({ view }: { view: any }) {
   const g = view.goal;
+  const notes = useGoalNotes(g);
   return (
     <div className="pane-section">
       {g.kind === "information" ? (
@@ -737,16 +807,65 @@ export function ChangesPane({ view }: { view: any }) {
                   : "No files changed"}
               </h3>
               {view.candidateChanges.length > 0 && (
-                <ul className="changed-files">
-                  {view.candidateChanges.map(
-                    (f: { path: string; change: string }) => (
-                      <li key={f.path}>
-                        <code>{f.path}</code>{" "}
-                        <span className="muted tiny">{f.change}</span>
-                      </li>
-                    ),
+                <>
+                  <p className="muted">
+                    Open a file to see its lines. Notes you add stay here until
+                    you add them to a message.
+                  </p>
+                  <DiffFileList
+                    files={view.candidateChanges}
+                    sourceKey={`${g.baselineCandidateId}:${g.candidateId}`}
+                    load={(path) =>
+                      window.topsl
+                        .command({
+                          type: "orchestration-candidate-diff",
+                          goalId: g.id,
+                          path,
+                        })
+                        .then((result: any) => result.file)
+                    }
+                    notes={{
+                      candidateId: g.candidateId,
+                      notes: notes.current,
+                      onSave: notes.save,
+                      onRemove: notes.remove,
+                    }}
+                  />
+                  {notes.current.length > 0 && (
+                    <div className="diff-notes-bar">
+                      <button type="button" onClick={notes.addToMessage}>
+                        Add {notes.current.length}{" "}
+                        {notes.current.length === 1 ? "note" : "notes"} to
+                        message
+                      </button>
+                      <span className="muted">
+                        Nothing is sent until you send the message.
+                      </span>
+                    </div>
                   )}
-                </ul>
+                  {notes.status && <p role="status">{notes.status}</p>}
+                </>
+              )}
+              {notes.earlier.length > 0 && (
+                <section
+                  className="diff-notes"
+                  aria-label="Notes on an earlier version"
+                >
+                  <h4>Notes on an earlier version ({notes.earlier.length})</h4>
+                  <p className="muted">
+                    The files changed since these were written, so their line
+                    numbers may no longer match. They are not added to a
+                    message.
+                  </p>
+                  {notes.earlier.map((n) => (
+                    <NoteItem
+                      key={n.id}
+                      note={n}
+                      where={`${n.path}:${n.line}`}
+                      onRemove={notes.remove}
+                    />
+                  ))}
+                </section>
               )}
             </section>
           )}
@@ -770,6 +889,9 @@ export function ChangesPane({ view }: { view: any }) {
         <section aria-label="Project folder">
           <h3>Project folder: {label(view.application.state)}</h3>
           <p className="muted">{view.application.detail}</p>
+          {view.application.commit && (
+            <CommitLine commit={view.application.commit} />
+          )}
           <ul>
             {view.application.files.map((f: any) => (
               <li key={f.path}>

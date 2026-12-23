@@ -255,6 +255,7 @@ export interface WorkspaceLease {
   workspaceId: string;
   projectId: string;
   filesystemIdentity: string;
+  /** The attempt that writes, or the opening of another agent tool's terminal. */
   attemptId: string;
   ownerId: string;
   generation: number;

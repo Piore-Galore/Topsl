@@ -1,6 +1,6 @@
 import path from "node:path";
 import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { Service } from "../apps/service/service";
 import { identity } from "../packages/platform/system";
 import { now } from "../packages/domain/invariants";
@@ -14,6 +14,7 @@ import {
   type TerminalModeId,
 } from "../packages/domain/terminal-modes";
 import type {
+  AppState,
   Installation,
   Provider,
   Run,
@@ -118,7 +119,10 @@ describe("terminal modes", () => {
       }
     }
     for (const root of ["apps", "packages", "scripts"]) await walk(root);
-    expect(found).toEqual([
+    expect(found.sort()).toEqual([
+      // Other agent tools' own arguments, passed unless the owner chose
+      // otherwise (tests/agent-tools.test.ts).
+      path.join("packages", "domain", "agent-tools.ts"),
       path.join("packages", "domain", "terminal-modes.ts"),
     ]);
   });
@@ -136,10 +140,13 @@ async function setup() {
   const f = await fixture();
   f.store.close();
   const output = new Map<string, string>();
+  /** The open terminals in each state sent to the page. */
+  const published: AppState["terminals"][] = [];
   const service = new Service(
     f.directory,
     f.key,
     (event: ServiceEvent) => {
+      if (event.type === "state") published.push(event.data.terminals);
       if (event.type === "terminal")
         output.set(
           event.data.id,
@@ -268,6 +275,7 @@ async function setup() {
     service,
     installations,
     output,
+    published,
     read,
     released,
     open,
@@ -381,6 +389,40 @@ describe.skipIf(process.platform === "win32")(
       ).rejects.toThrow(
         "Topsl opens projects in the Codex or Claude Code CLI.",
       );
+    });
+    test("the page hears of a terminal when it opens and when it ends", async () => {
+      const f = await setup();
+      const id: string = await f.service.command({
+        type: "terminal-open",
+        projectId: "p",
+        installationId: "claude",
+        login: false,
+        permissionMode: "plan",
+      });
+      const open = {
+        id,
+        projectId: "p",
+        installationId: "claude",
+        login: false,
+        permissionMode: "plan",
+      };
+      await vi.waitFor(() => expect(f.published.at(-1)).toEqual([open]), {
+        timeout: 10_000,
+      });
+      // A state sent for another reason still has it, so its tab stays.
+      const before = f.published.length;
+      await f.service.command({ type: "theme", theme: "night" });
+      await vi.waitFor(
+        () => expect(f.published.length).toBeGreaterThan(before),
+        { timeout: 10_000 },
+      );
+      expect(f.published.slice(before)).toEqual(
+        f.published.slice(before).map(() => [open]),
+      );
+      await f.service.command({ type: "terminal-close", id });
+      await vi.waitFor(() => expect(f.published.at(-1)).toEqual([]), {
+        timeout: 10_000,
+      });
     });
     test("a login terminal takes no permission mode", async () => {
       const f = await setup();

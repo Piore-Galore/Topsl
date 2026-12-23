@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PagePurpose } from "../components/page-purpose";
 import {
   advancedSections,
   viewLabel as label,
@@ -7,6 +8,7 @@ import {
 import { ParallelActivity } from "../components/parallel-activity";
 import { OptionalCoordination } from "../components/reporting";
 import { Workflows } from "../workflows";
+import { copyText } from "../state/clipboard";
 import { ScopedReadFence, useScopedRefresh } from "../state/scoped";
 import { Freshness } from "../components/freshness";
 import { usageReadout } from "../state/usage-view";
@@ -38,14 +40,7 @@ function Identity({ name, value }: { name: string; value?: string | null }) {
         {name}: {value ?? "Unknown"}
       </span>
       {value && (
-        <button
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(value)
-              .then(() => setCopied(true))
-              .catch(() => setCopied(false))
-          }
-        >
+        <button onClick={() => void copyText(value).then(setCopied)}>
           {copied ? "Copied" : `Copy ${name.toLowerCase()}`}
         </button>
       )}
@@ -463,6 +458,7 @@ export function AdvancedWorkflows({
       <div className="page-heading">
         <div>
           <h1>Advanced workflows</h1>
+          <PagePurpose view="advanced" />
         </div>
       </div>
       <div className="segmented sections" role="tablist" aria-label="Section">

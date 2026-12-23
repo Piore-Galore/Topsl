@@ -4561,6 +4561,21 @@ export class Orchestrator {
     );
   }
 
+  /**
+   * Records the Git commit the owner made of this goal's applied files. The
+   * commit itself is made by the service after native confirmation.
+   */
+  recordCommit(goalId: string, commit: NonNullable<GoalApplication["commit"]>) {
+    const goal = this.repo.require<Goal>(kinds.goal, goalId);
+    if (goal.application?.state !== "applied")
+      throw new Error("Only an applied result has files to commit.");
+    const next = this.saveGoal(goal, {
+      application: { ...goal.application, commit },
+    });
+    this.changed();
+    return next;
+  }
+
   // -------------------------------------------------------------------------
   // The supervisor loop
 

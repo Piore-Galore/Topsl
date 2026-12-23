@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Freshness } from "../components/freshness";
+import { ModelTurn, useQuoteIntoDraft } from "../components/markdown";
 import { useDraft } from "../state/drafts";
 import { ScopedReadFence, useScopedRefresh } from "../state/scoped";
 import { loopTimeline, queuePositions } from "../state/thread-view";
@@ -88,10 +89,12 @@ function RunControls({ r, run }: { r: any; run: any }) {
  */
 export function LoopThread({
   projectId,
+  projectPath,
   runId,
   onThread,
 }: {
   projectId: string;
+  projectPath?: string;
   runId: string;
   onThread: (threadId: string | null) => void;
 }) {
@@ -102,7 +105,18 @@ export function LoopThread({
   const [messages, setMessages] = useState<any[]>([]);
   const [missing, setMissing] = useState(false);
   const [pane, setPane] = useState<LoopPane | null>(null);
-  const [draft, setDraft] = useDraft(`${projectId}:loop:${runId}`);
+  const draftKey = `${projectId}:loop:${runId}`;
+  const [draft, setDraft] = useDraft(draftKey);
+  const quote = useQuoteIntoDraft(draftKey, setDraft);
+  // The owner's earlier messages, newest last, for the composer's recall.
+  const history = useMemo(
+    () =>
+      messages
+        .filter((m) => m.role === "user" && typeof m.text === "string")
+        .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+        .map((m) => m.text as string),
+    [messages],
+  );
   const reads = useRef(new ScopedReadFence(projectId));
   async function refresh() {
     const ticket = reads.current.begin();
@@ -269,7 +283,11 @@ export function LoopThread({
                     <span className="turn-author">
                       {author[item.message.role]}
                     </span>
-                    <div className="turn-text">{item.message.text}</div>
+                    {item.message.role === "coordinator" ? (
+                      <ModelTurn text={item.message.text} onQuote={quote} />
+                    ) : (
+                      <div className="turn-text">{item.message.text}</div>
+                    )}
                   </li>
                 ) : (
                   <li key={item.key} className="turn coordinators">
@@ -387,6 +405,9 @@ export function LoopThread({
                 onSend={() => void send()}
                 disabled={!enabled || ended}
                 sending={busy}
+                projectId={projectId}
+                projectPath={projectPath}
+                history={history}
                 note={
                   r.mode === "goal"
                     ? "Add goals, or change the team: “Use five reviewers.” “Do not use provider claude.”"

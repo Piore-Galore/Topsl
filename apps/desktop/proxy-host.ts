@@ -38,6 +38,8 @@ export interface ProxyHostDeps {
   clearClipboard(expected: string): void | Promise<void>;
   report(message: string): void;
   quitting(): boolean;
+  /** The proxy ended while Topsl was not closing; only its exit code is passed on. */
+  onUnexpectedExit?(code: number): void;
 }
 
 /**
@@ -88,7 +90,7 @@ export class ProxyHost {
         ? task.reject(new Error(message.error))
         : task.resolve(message.value);
     });
-    child.on("exit", () => {
+    child.on("exit", (code) => {
       if (this.child === child) this.child = null;
       for (const task of this.pending.values()) {
         clearTimeout(task.timer);
@@ -101,6 +103,7 @@ export class ProxyHost {
       this.pending.clear();
       void this.deps.onEndpoint(null, this.view);
       if (this.deps.quitting()) return;
+      this.deps.onUnexpectedExit?.(code);
       // Supervision: restart after a crash, at most three times in ten minutes.
       const now = Date.now();
       this.restarts = this.restarts.filter((t) => now - t < 10 * 60_000);
@@ -209,7 +212,7 @@ export class ProxyHost {
         if (
           !(await this.deps.confirm(
             "Continue with ChatGPT?",
-            "Your browser opens ChatGPT's sign-in page. Topsl's proxy keeps this sign-in encrypted and uses its plan allowance for native tasks you start. You can disconnect at any time.",
+            "Your browser opens ChatGPT's sign-in page. Topsl's proxy keeps this sign-in encrypted and uses its plan allowance for Topsl agent tasks you start. You can disconnect at any time.",
             "Continue with ChatGPT",
           ))
         )
@@ -243,7 +246,7 @@ export class ProxyHost {
         if (
           !(await this.deps.confirm(
             `${remove ? "Remove" : "Disconnect"} ${this.label(command.connectionId)}?`,
-            `New requests through it stop and requests in flight are cancelled. Topsl deletes its stored credential${remove ? " and the connection's routes" : ""}. Native tasks bound to it fail at their next request.`,
+            `New requests through it stop and requests in flight are cancelled. Topsl deletes its stored credential${remove ? " and the connection's routes" : ""}. Topsl agent tasks bound to it fail at their next request.`,
             remove ? "Remove" : "Disconnect",
             "warning",
           ))

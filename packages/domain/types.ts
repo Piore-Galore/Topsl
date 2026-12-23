@@ -4,6 +4,7 @@ import type { ChatPresetBlock, CodexApprovalPolicy } from "./chat-presets";
 import type { AutoAcceptLevel } from "./auto-accept";
 import type { ClaudeRouteDecision } from "./claude-route";
 import type { ProxyStateView } from "../proxy/service";
+import type { AgentToolsState } from "./agent-tools";
 export type Provider = "codex" | "claude";
 export type Theme = "paper" | "night" | "system";
 /**
@@ -294,12 +295,26 @@ export interface Capability {
   route: "structured" | "native-terminal" | "native-ui";
   description: string;
 }
+export interface VaultStatus {
+  /** Whether a vault file is present, whatever it holds. */
+  exists: boolean;
+  /** How an existing vault unlocks; null with no vault or an unknown format. */
+  method: "os" | "passphrase" | null;
+  /** Whether a secure OS credential store can hold or release the key now. */
+  osStoreAvailable: boolean;
+}
 export interface AppState {
   locked: boolean;
   lockReason: string | null;
+  /** While locked: what the desktop read about the vault file, without opening it. */
+  vault?: VaultStatus;
+  /** Whether the owner dismissed the setup checklist. */
+  setup?: { dismissed: boolean };
   platform: string;
   version: string;
   theme: Theme;
+  /** False once the owner keeps terminals off the graphics card. */
+  terminalGpu?: boolean;
   applications: ApplicationDefinition[];
   installations: Installation[];
   checks: UpdateCheck[];
@@ -322,6 +337,8 @@ export interface AppState {
     login: boolean;
     permissionMode: TerminalModeId | null;
   }>;
+  /** Other agent tools and their terminals; absent until the vault opens. */
+  agentTools?: AgentToolsState;
   terminalModes: TerminalModePreference[];
   /** Codex chat presets that a runtime cannot use now, each with the reason. */
   chatPresetBlocks: ChatPresetBlock[];
@@ -335,6 +352,8 @@ export interface AppState {
   claudeStructuredRoute: ClaudeRouteDecision;
   /** Whether coordinators may request agent jobs (off unless the owner turned it on). */
   agentJobs?: { enabled: boolean };
+  /** What the owner is notified about and whether running work keeps the computer awake. */
+  attention?: { needsYou: boolean; finished: boolean; keepAwake: boolean };
   /** The latest subscription allowance each runtime reported, per account. */
   allowances: AllowanceSnapshot[];
   /** The owner's own token budgets, each with what Topsl observed against it. */

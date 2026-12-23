@@ -1258,6 +1258,31 @@ try {
       path: "test-results/terminal-mode.png",
       fullPage: true,
     });
+    // Its tab names the program, and is there again after the page reloads.
+    const tab = page
+      .getByRole("region", { name: "Terminals and changes" })
+      .getByRole("tab");
+    await expect(tab).toHaveText(/^Claude Code/);
+    await page.reload();
+    await expect(tab).toHaveText(/^Claude Code/, committed);
+    await expect(tab).not.toContainText("ended");
+    await page
+      .getByRole("button", { name: "Show changes", exact: true })
+      .click();
+    await expect(tab).toHaveText([/^Claude Code/, /^Changes/]);
+    await expect(terminal).toHaveCount(1);
+    await page
+      .getByRole("button", { name: "Close the tab Changes", exact: true })
+      .click();
+    await expect(tab).toHaveCount(1);
+    // The page starts with the first runtime again.
+    await page
+      .getByRole("combobox", { name: "Runtime", exact: true })
+      .selectOption(claude.id);
+    await expect(page.locator(".terminal-heading")).toContainText(
+      "Plan (--permission-mode plan)",
+      committed,
+    );
     await page
       .getByRole("button", { name: "Close session", exact: true })
       .click();
@@ -1863,7 +1888,10 @@ try {
     await expect(sessions(build)).toHaveText([
       `Session ${built.sessionId} · Provider default (no arguments) · ${claudeVersion} · opened`,
     ]);
-    await expect(build.getByRole("status")).toHaveText(
+    // The open terminal has a status line of its own.
+    await expect(
+      build.locator('[role="status"]:not(.terminal-panel [role="status"])'),
+    ).toHaveText(
       "Claude Code is open in Topsl's terminal. After it exits, confirm it stopped and hand back Claude's final reply.",
     );
     // While Claude Code runs, Topsl takes neither its reply nor a cancel.

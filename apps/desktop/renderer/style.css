@@ -762,10 +762,6 @@ progress {
   color: #d6ddcd;
   font-size: 10px;
 }
-.terminal {
-  height: 340px;
-  padding: 10px 0 10px 10px;
-}
 .search {
   display: flex;
   gap: 8px;

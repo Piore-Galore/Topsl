@@ -12,6 +12,8 @@
 
 A working personal-pilot implementation now accompanies this blueprint. See [implementation status and acceptance evidence](Implementation_Status.md) for the concrete supported paths and remaining gates; the full design below continues to define the target architecture.
 
+**Follow-up — 22 December 2026:** The [Orca comparison](Orca_Comparison.md) adopted daily conveniences inside the existing boundaries and rejected the features that would weaken them. Its first batch is implemented with stand-in evidence ([status](Implementation_Status.md#workbench-conveniences-from-the-orca-comparison--22-december-2026)). Sections that it changes carry a dated note: §5.5, §18.8, §20.5, §20.7, §20.8, §21.3 and §21.7. Later the same day the owner asked for other agent tools as well; they open in a terminal only, with Orca's defaults once the owner agreed to them ([§5.14](#514-other-agent-tools-in-a-project-terminal)).
+
 **Follow-up — 30 October 2026:** The [session-first UX cleanup and CLI-only integration plan](UX_Cleanup_Plan.md) supersedes the affected navigation, desktop-app management, native project discovery/synchronization, and import targets below, and is implemented with stand-in evidence ([status](Implementation_Status.md#session-first-cleanup-and-cli-only-integration--30-october-2026)). It retains Atlas, moves specialized workflows under secondary navigation, makes projects a local catalog, and adds explicit export imports with session continuation. Sections that it changes carry a dated note: §5.8, §14, §20.4 and §20.11.
 
 **Agreed plan — 5 November 2026:** The [native harness and subscription proxy plan](Native_Harness_Plan.md) adds a Topsl-owned agent loop and local model proxy, with ChatGPT-plan and direct experimental Claude-subscription adapters as core requirements. It extends the vendor-runtime-only architecture and credential-ownership targets below for these planned routes, while retaining the existing supervisors and vendor executors. The target is MIT-licensed open-source distribution with macOS native execution qualified first. Implementation, the license change, and route qualification have not started; see [implementation status](Implementation_Status.md).
@@ -44,7 +46,7 @@ This is a complete revision of the supplied v2.0 design. It retains the native-r
 | Recursive Looping (experimental) | Persistent Goal and Endless runs above the coordinator engine, with one accepted checkpoint across iterations and automatic organization of every field the owner left open ([§18.9](#189-recursive-looping-experimental)). |
 | Native Topsl sessions (29 October 2026) | Persistent sessions with mixed-provider peer coordinators, manual or automatic teams, discussion, and queued goals continuing from accepted results. See the [native-session plan and its implementation record](Native_Sessions_Plan.md); fixture and Electron evidence only, with live-provider, CI and packaged acceptance pending. |
 
-**Core boundary:** Topsl integrates supported native interfaces rather than extracting subscription credentials, rewriting proprietary session stores, or promising identical functionality on every surface. “All functionality” means complete discoverable coverage with an honest access path and status for the actual installed version; it does not create an API that a provider has not exposed.
+**Core boundary:** Topsl integrates supported native interfaces rather than extracting subscription credentials, rewriting proprietary session stores, or promising identical functionality on every surface. “All functionality” means complete discoverable coverage with an honest access path and status for the actual installed version; it does not create an API that a provider has not exposed. One exception was agreed on 23 December 2026: Topsl may use the sign-in of an *other* agent tool to read that tool's plan limits, and for nothing else ([§5.14](#514-other-agent-tools-in-a-project-terminal)).
 
 ## Contents
 
@@ -286,7 +288,7 @@ flowchart TB
 | Primary storage | SQLite-compatible database, with SQLCipher for production history storage | Transactional local storage and encrypted database pages. |
 | Search | Full-text index inside the same protected database | Local search without mandatory hosted embeddings. |
 | Large objects | Encrypted local blob store | Tool logs, attachments, patches, and exported context snapshots. |
-| Native terminal | xterm.js with an isolated PTY process worker | A real native CLI fallback, using Unix PTYs or Windows ConPTY through a tested platform bridge. [S44][S45] |
+| Native terminal | xterm.js with an isolated PTY process worker | A real native CLI fallback, using Unix PTYs or Windows ConPTY through a tested platform bridge. The graphics card draws it where there is one ([22 December 2026](Implementation_Status.md#terminals-drawn-by-the-graphics-card--22-december-2026)). [S44][S45] |
 | Secrets | OS credential store through a narrow trusted broker | Keep API keys and encryption keys out of the renderer and ordinary configuration files. |
 | Tests | Unit tests, protocol fixtures, process integration tests, desktop end-to-end tests | Validate accounting and compatibility without depending on expensive live inference. |
 
@@ -420,6 +422,8 @@ Use authenticated local IPC: protected Unix-domain sockets on macOS/Linux and ap
 
 Use Unix PTYs or Windows ConPTY for real terminal sessions through a tested bridge. Spawn with argument arrays, validated environment variables, explicit working directories, and process-tree-aware cancellation. Test spaces, non-ASCII paths, long paths, Ctrl+C behavior, resize events, and child-process cleanup. [S44]
 
+*Follow-up, 22 December 2026 — implemented:* the preload bridge has three members: the validated command call, the event subscription, and `pathForFile`. The last returns the disk path of a file the owner dropped or pasted, because the sandboxed window cannot read it. This deliberately widens the bridge. It reads nothing from disk, sends nothing, and works only on a file object the owner supplied. File mentions use an ordinary command, `project-files-query`, which returns relative paths of Git-tracked files in a trusted project and never their contents.
+
 ### 5.6 Installation and update ownership
 
 Topsl updates, application/runtime updates, and extension updates are separate actions. For every application installation, record the installation owner, channel, native package/bundle identity, management unit, and any containing application. The owner may be a vendor installer/updater, an OS store, a package manager, or the user. Unknown ownership prevents a direct mutation until resolved.
@@ -518,6 +522,45 @@ Use each host's native installer and elevation flow. A macOS bundle, Windows sto
 Package-manager operations name the exact selected package and show necessary dependency changes. Do not run a blanket upgrade, migrate channels, install a package manager, or remove conflicting installations as an incidental step. If the supported vendor route requires a broader system upgrade, present a native maintenance handoff explaining that scope; do not invent an unsupported partial-upgrade shortcut. OpenAI's documented Arch Linux route, for example, requires a full system upgrade. [S39]
 
 Validate every advertised OS/architecture/channel combination independently. Windows and WSL remain separate hosts; a path mapping does not grant permission to update the other environment. Unsupported combinations retain documented guidance and accurate capability labels rather than an untested install button.
+
+### 5.14 Other agent tools in a project terminal
+
+**Agreed and implemented on 22 December 2026** ([first version](Implementation_Status.md#other-agent-tools-in-a-terminal--22-december-2026), [choices and copies](Implementation_Status.md#other-agent-tools-choices-and-copies--22-december-2026), [defaults, prompts and status](Implementation_Status.md#other-agent-tools-defaults-prompts-and-status--22-december-2026)), and extended on 23 December 2026 ([no question, plan limits and Windows](Implementation_Status.md#other-agent-tools-no-question-plan-limits-and-windows--23-december-2026)). Topsl can open agent CLIs other than Codex and Claude Code, such as Gemini CLI or OpenCode, in a project terminal, and follows from outside what they do.
+
+The rules changed three times in two days, each time because the owner asked to close the differences with [Orca](Orca_Comparison.md#other-agent-tools). The first version passed nothing that widens what a tool may do. The second offered it as a choice for each tool. The third took over Orca's defaults, after one question that covered all tools. On 23 December the owner had that question removed as well.
+
+**A tool is not a provider.** It has no runtime adapter or qualification, Topsl does not enforce its permissions, and it cannot join sessions, teams, loops or handoffs. Its records (all named `agent-tool…`) are separate from installations and runs, so no provider rule can apply to it by accident. Making a tool a team member would be a new decision for that tool.
+
+| Rule | Why |
+| --- | --- |
+| Tools are found by file name, and none is started to find out what it is | Running unknown programs to identify them is a risk in itself. The interface says "Matched by name" and shows the full path |
+| Unless the owner chose otherwise, a tool opens **without permission prompts** where Topsl knows an argument for that, in the shell's environment (zsh or bash, and PowerShell on Windows) and in a new copy of a project in Git | These are Orca's defaults, which the owner asked for. Each is a setting under Providers, and a tool can have its own choice of prompts and environment |
+| A tool opens at once, without a question. The text beside the button says that it works without prompts and gets the shell's API keys | The owner asked for this, as in Orca. The words stay where the decision is made |
+| With **Ask before each program opens for the first time**, off by default, Topsl's native dialog shows the program, its arguments, the environment, the place and the settings files it changes. It asks again when the program's file changes, or when it gets fewer prompts or the shell's environment. Without it, a changed program opens unasked | For an owner who wants to see each program first. Libraries that a program loads are not checked in either case |
+| The terminal's heading and its button say when a tool works without prompts | The choice is made once, so it must stay visible |
+| Only a trusted project folder can be used | The same rule as for provider terminals |
+| An open tool holds the writer lease of the folder it works in, and takes no provider turn capacity | The same lease as a provider terminal, so neither can start beside the other. A tool uses no Codex or Claude Code turn |
+| A copy is a Git worktree on a new `topsl/…` branch, made from the last commit in Topsl's profile folder. Repository hooks do not run. Uncommitted changes are not copied | Each copy has its own lease, so several tools can work at once without touching the project folder |
+| Topsl never merges a copy. It removes one only after a native confirmation, and refuses while the copy has uncommitted files or commits that no branch or tag holds. A branch with its own commits stays | The work is the owner's, and Topsl has not checked it. Files that Git ignores are lost, and the dialog says so |
+| Topsl adds two things to a tool's own settings, and nothing else: the folder it opens in as trusted, and a status hook. Both can be turned off. It keeps the owner's other entries and comments, writes the file in one step, and leaves a file alone that it does not understand | A trust question would swallow the starting prompt, and a tool's terminal alone rarely says what it does. The files belong to other programs, so a failed change is reported and the tool still opens |
+| The home folder, or one around it, is never marked as trusted. An entry for a copy is removed with the copy. An entry for a project folder stays | Trust covers everything inside a folder. The owner may rely on an entry later |
+| The hook writes events into a private folder that Topsl made for that one opening, and does nothing outside Topsl. There is no server, port or token | A local server would be one more thing that other programs can reach. Turning hooks off removes them from every tool's settings |
+| Only the tool's state and session id are used. Its own message is shown but not stored, and notifications hold Topsl's fixed words and the tool's name | The events can hold the owner's text. Notifications for sessions leave it out for the same reason |
+| A starting prompt is passed as an argument where the tool takes one, and otherwise pasted once the tool is ready. Control characters are removed. If the owner types first, or the tool is not ready within a minute, Topsl shows the prompt to copy. It is not stored | A paste must never land in a question of the tool, or in the owner's own text. While a tool runs, other programs on the computer can see its arguments |
+| A session that a tool named can be opened again, with the tool's own argument, in the folder it worked in | The session belongs to the tool; Topsl keeps only its id |
+| Usage is read on request from what OpenCode and Muse recorded on this computer. It never counts towards Topsl's budgets | It is the tool's own record, which Topsl cannot check |
+| **Plan limits** are read when the owner asks, or every 15 minutes if the owner turns that on. Topsl first uses a command of the tool that prints them. Otherwise it asks the tool's service with the sign-in that the tool stored, or with an API key from the owner's shell | The owner asked for this, as in Orca. It is off until then because it uses another program's sign-in |
+| Such a sign-in is read for one request. It goes over HTTPS to an address fixed in Topsl's source, and a redirect is refused. It is never stored, logged, shown or put in an error, never written back, and never used for model requests. The values that come back stay in memory | A settings file could name another address, and an error could quote what was read |
+| The system's keychain is used only when the owner chooses **Read plan limits** | The system may ask the owner then, and must not interrupt them at other times |
+| Gemini CLI is left out until the owner includes it, beside a warning | [Google's terms](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md) call this use of its sign-in a violation that may end in suspension of the account (read 23 December 2026). The terms of the other services have not been checked |
+| Claude Code and Codex are not part of this | Topsl reads their limits through their own programs ([§16.6](#166-subscription-quota-snapshots)) |
+| On Windows, a hook command names Topsl's script only through a variable that Topsl's terminals have | Each tool hands the command to another program: the command interpreter, PowerShell, Git Bash or none. A folder name with a space or an accent would break in one of them |
+| If Topsl stops while a tool is open, the folder or copy stays reserved until the owner confirms that the tool ended and its process is gone | The outcome is unknown, as for a provider terminal (§5.5) |
+| Codex and Claude Code cannot be added as "other" tools | They would bypass their own permission modes and confirmations |
+
+The lease does not stop the owner from applying or committing an accepted result while a tool or a provider terminal is open. Those steps rely on their own checks: a native confirmation, and a folder that is clean and unchanged.
+
+Open questions: passing single chosen variables to a tool, the terms of each service whose limits are read, and whether the Windows support works there. It was written from Orca's source and has not run on Windows.
 
 ---
 
@@ -1870,6 +1913,13 @@ Agreed on 18 October 2026 in the [coordinator feature specification](Coordinator
 - **Width is not size.** Team size, execution width and reservation weight are separate. Capacity-bounded waves are the default; strict simultaneity beyond capacity blocks visibly rather than changing the policy.
 - **Controls do not consult models.** Pause, stop, resume and steering are service operations with control generations; uncertain executions keep their leases and capacity, and restarts adopt recorded launches instead of replaying them.
 - **Checks, acceptance and the project folder.** A code goal may carry required check definitions. Their protocol (tests, check configuration, referenced scripts) is bound at the goal's baseline, and each check runs against the exact integrated candidate through the same check plans, native confirmation and trusted digest as Build and review. Acceptance needs the satisfied review completion and current passing evidence for every required check on that candidate. Acceptance only records the decision; writing the candidate into the project folder is a separate, natively confirmed step that refuses a folder with uncommitted or untracked changes or one that no longer matches the baseline, records its intent before writing and is never repeated after an uncertain outcome.
+- **Committing an applied result** (*22 December 2026 — implemented for goals*). Applying still commits nothing. Afterwards the owner may commit from Topsl, which is its first Git write. The reasons for a separate step are that a commit runs the repository's own hooks and carries the owner's name, so it must not follow silently from applying. The rules:
+  - Only the files Topsl applied are committed, and each must still match the applied candidate's hash. Other staged work stays staged.
+  - A native confirmation shows the folder, branch, files and message. Its digest also covers the current commit, so a changed branch, file or message needs a new confirmation.
+  - Hooks and the owner's Git settings apply, and `--no-verify` is never used. Nothing is pushed.
+  - Topsl compares the current commit before and after. If Git was stopped after the commit was made, the commit is recorded as interrupted, never reported as failed or undone.
+  - Loop results have no commit step yet. **I committed the published files** remains a manual statement.
+- **Notes on a result** (*22 December 2026 — implemented for goals*). The owner's notes on diff lines are unsent draft text. They reach a coordinator only inside a message the owner sends, so they add no second path for instructions.
 - **Conflicts are chosen, not merged.** A file two members changed differently blocks integration until the owner chooses one member's whole version per path. The chosen versions produce a new candidate, which the review group and required checks cover again.
 
 **Implemented** (18 October 2026): the domain model, persistence, selection, protocol, review barrier, scheduling, service commands and the project overview's Coordinator section, verified with fixture and stand-in-runtime tests. Required checks, per-file conflict choices and applying the accepted candidate to the project folder followed the same day on branch `coordinator-checks`, verified the same way. **Not yet implemented or established:** a qualified production Claude structured route, a qualified bounded native fan-out route for parallel waves, an adjudicator policy, partial progress on disputed plans, and any live provider evidence. A coordinator Electron journey has since run against a stand-in ([Coordinator teams](Coordinator_Teams.md#electron-journey-18-october-2026)). On 19 October 2026 the engine gained repair driven by failing checks or unmet criteria and an integration task for overlapping changes; loop runs use them automatically, and the single-goal conversation does not yet offer them. On 28 October 2026 the Coordinator section was replaced by conversations listed per project (§20.4; [Coordinator teams](Coordinator_Teams.md#follow-up-conversations-as-threads-28-october-2026)).
@@ -2040,6 +2090,12 @@ Settings
 
 Use grouped navigation rather than displaying every section on the main sidebar. Settings open at the selected project/profile/host where appropriate and show a persistent scope breadcrumb.
 
+*Follow-up, 22 December 2026 — implemented:* Settings also has **Keyboard** (the fixed list of shortcuts), **Attention** (notifications, badge and keep-awake), **Setup steps** (brings the first-run checklist back) and **Diagnostics** (log folder and report).
+
+**Attention.** The desktop's main process derives what waits on the owner from the same thread labels the sidebar shows. A notification appears only while the window is not in front. It carries the project's name and a fixed label, never a title, message or file name, because operating systems keep and display notification text outside Topsl's encrypted store. The badge counts what waits now, not what is unread. Keep-awake is off by default and is held only while work runs. An Endless loop that is monitoring counts as running.
+
+**First run.** The checklist on Projects and New session shows seven steps and offers only the next one's control. It runs nothing by itself. On New session it starts collapsed, so the message box stays first.
+
 ### 20.6 Capability and configuration screens
 
 Each capability row has a concise label, effective value/state, scope, access route, and overflow actions. For example:
@@ -2066,6 +2122,23 @@ When the user switches from structured mode to terminal mode, explain which hist
 
 Native terminal input receives its usual shortcuts. In particular, Ctrl+C is sent to the focused terminal rather than being repurposed globally. A separate explicit Stop control invokes the adapter's cancellation flow.
 
+*Follow-up, 22 December 2026 — implemented:* the terminal has find (Command+F on macOS, Ctrl+Shift+F elsewhere, because Ctrl+F belongs to the program), 10,000 lines of scrollback, **Copy last 200 lines** on the owner's click, and clickable web addresses that follow the link rule in §21.7. A program still cannot write the clipboard. Links have no keyboard path.
+
+*Follow-up, 23 December 2026 — implemented* ([evidence](Implementation_Status.md#tabs-and-split-panes--23-december-2026)): **Provider tools** shows a project's terminals in tabs and split panes, together with the changes in a folder. The owner asked for this after the comparison with [Orca's interface](Orca_Comparison.md#what-orcas-interface-runs-on).
+
+| Decision | Why |
+| --- | --- |
+| The panes replace the single terminal on **Provider tools**. **Fill the page** hides the rest of that page. There is no new destination | The page already belongs to terminals, and the navigation stays session-first |
+| Only terminals and changes open in tabs. Topsl's sessions keep their own pages | A session page already has panes for its team, results and usage |
+| Every running terminal of the project always has a tab. That tab has no ×; only **Close session** ends a program. Closing a pane moves its tabs to the neighbour | A program must neither run unseen nor end through a slip of the mouse |
+| At most 6 panes and 60 tabs. A pane keeps at least 15% of its split | More could not be read, and a window can hold only a few graphics contexts. A hidden terminal gives its context back |
+| Moving a tab never redraws its terminal | The text, selection and scroll position belong to the owner |
+| The layout is stored per project in the encrypted database. Terminals are not restored after a restart, only changes tabs | Terminals end with Topsl, and their output is never stored |
+| A changes tab compares a tool's copy with the commit it started from, and the project folder with its last commit. It only reads: Git runs without hooks, file monitors, external diff programs and text converters, and links are not followed | The folder may hold settings that an agent wrote. This is a live view, not the checked candidate that a goal's **Results → Changes** shows |
+| It lists up to 500 files. Binary files and files over 500 KB are named without a diff | A build folder must not stall the page |
+
+Not built: moving a tab to another window, a file explorer, and an editor. An editor stays [out](Orca_Comparison.md#not-adopted), because it would bypass approval.
+
 ### 20.8 Keyboard and accessibility
 
 Use **Command/Ctrl+K** for a command palette and **Command/Ctrl+Enter** for send by default, with configurable alternatives. The coordinator's thread composer follows the same rule (28 October 2026), unlike Claude Code's Enter-to-send. Enter in the composer creates a newline unless the user deliberately selects another behavior. Avoid accidental billable requests while editing multi-line prompts.
@@ -2073,6 +2146,10 @@ Use **Command/Ctrl+K** for a command palette and **Command/Ctrl+Enter** for send
 The palette finds projects, sessions, models, native capabilities, settings, and commands. Show the destination host/profile before a consequential action. Do not make the palette a shell-string execution shortcut.
 
 Provide visible focus indicators, logical tab order, accessible names, screen-reader announcements for run state, and nonintrusive streaming updates. Test VoiceOver, Windows screen readers, and Linux accessibility tooling. Preserve text selection, IME composition, high-DPI scaling, and reduced-motion behavior. A screen reader should not announce every token delta separately.
+
+*Follow-up, 22 December 2026 — implemented:* one table in `packages/domain/shortcuts.ts` defines every shortcut, and the palette and Settings both list it: Command/Ctrl with K (palette), N (new session), L (message box), comma (Settings), slash (list), 1 to 3 (session panes), and Shift+[ or ] (previous or next session). Letters and punctuation follow the typed character, so they work on other keyboard layouts. In a terminal, macOS keeps the Command shortcuts; on Windows and Linux only Ctrl+Shift+K is Topsl's. Since 23 December 2026 the table also has previous and next tab (Command+Option+Left and Right, or Ctrl+Page Up and Page Down) and next pane (Command+Option+Down, or Ctrl+Shift+Page Down). These work inside a terminal on every system. The palette finds sessions, projects and Topsl's actions; models, native capabilities and individual settings are not in it yet. Configurable keys remain planned.
+
+Approval requests are announced politely. Focus moves to a new request only when the owner is not typing or in a terminal, and it goes to the card, not to a button, so that Enter cannot decide by accident.
 
 ### 20.9 Required user journeys
 
@@ -2153,6 +2230,12 @@ Do not store a live SQLite database in a network/shared-sync folder. SQLite WAL 
 
 Repository context files intentionally remain readable to the agents and version-control workflow. Therefore, they must contain only approved project information, not a dump of encrypted private history.
 
+*Decision, 22 December 2026 — implemented:* the crash log is the one deliberate exception to encrypted storage. `logs/topsl.log` in the profile is plain text, because its main use is a vault that will not open. The exception is kept narrow:
+- Each entry holds only the time, source, code, version and a message of up to 400 characters. Known credential patterns are redacted and the home folder is shortened to `~`.
+- Stack traces, prompts, provider output and terminal output are never written.
+- Two files of at most 256 KB each are kept, readable only by the owner's account on macOS and Linux.
+- Nothing is sent. The diagnostics report is shown in full before the owner saves it.
+
 ### 21.4 Cross-provider data controls
 
 Indexing and transmitting are separate permissions. A project can allow local indexing while forbidding transfer to one provider or account.
@@ -2184,6 +2267,11 @@ Use a verified OS-backed secret store on each host. On Linux, detect unavailable
 Treat terminal output as untrusted data, including escape sequences, hyperlinks, file links, and clipboard requests. Do not execute commands or open arbitrary URLs because a process printed them. Clipboard escape operations are disabled by default or require a trusted confirmation. Preserve bracketed-paste behavior and do not route terminal content into privileged renderer HTML. [S45]
 
 Disable renderer Node integration and reject arbitrary renderer-to-service shell access even when the application includes a terminal. Only a vetted run specification may create a process. The process uses the current user's permissions unless a separately reviewed host isolation mechanism is active; an adapter worker alone is not a security sandbox.
+
+*Follow-up, 22 December 2026 — implemented:*
+
+- **Links.** A web address in a reply or terminal opens only from the owner's click and after a native confirmation that shows the whole address. Only `http` and `https` are accepted. Addresses with a user name or password, control or invisible characters, or more than 2,048 characters are refused. International host names are shown in their encoded form, with a note.
+- **Creating and unlocking the vault are separate.** The lock screen reads whether a vault exists before asking for anything. Creating one needs the passphrase twice; unlocking never creates one; and an unreadable or unknown vault file counts as existing, so nothing is written over it. Where a secure OS store is available, Topsl uses it and does not offer a passphrase vault.
 
 ### 21.8 Extensions and configuration as executable input
 

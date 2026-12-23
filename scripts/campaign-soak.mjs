@@ -289,8 +289,15 @@ async function palette(target) {
     return;
   }
   await timed(`palette:${target}`, async () => {
+    // Rows are options of the search field's list; the label is one span.
+    await expect(dialog.getByRole("combobox")).toBeVisible({ timeout: 10000 });
     await dialog
-      .getByRole("button", { name: `${target} →`, exact: true })
+      .getByRole("option")
+      .filter({
+        has: page
+          .locator(".command-palette-label")
+          .getByText(target, { exact: true }),
+      })
       .click();
     await expect(heading(target)).toBeVisible({ timeout: 30000 });
   });

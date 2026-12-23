@@ -3,6 +3,8 @@ import {
   projectView as validProjectView,
 } from "../../packages/domain/navigation";
 import { parseThreadId, summarizeThreads } from "../../packages/domain/threads";
+import { threadMatchesQuery } from "../../packages/domain/palette";
+import os from "node:os";
 import path from "node:path";
 import { writeFile, mkdir } from "node:fs/promises";
 import { Store } from "../../packages/persistence/store";
@@ -109,6 +111,17 @@ import {
 import { findingDecisions } from "../../packages/workflows/finding-decisions";
 import { candidateDiff } from "../../packages/workflows/candidate-diff";
 import {
+  folderChangeDiff,
+  folderChanges,
+} from "../../packages/workspace/folder-changes";
+import { validLayout } from "../../packages/domain/pane-layout";
+import {
+  commitGoal,
+  goalCommitReview,
+  goalFileDiff,
+  loopCheckpointDiff,
+} from "../../packages/orchestration/goal-changes";
+import {
   applyCandidateReview,
   candidateBinaryPreview,
   previewCandidateReview,
@@ -133,6 +146,16 @@ import { Configuration } from "../../packages/workspace/configuration";
 import { previewHandoff } from "../../packages/workspace/history";
 import { ContextServer } from "../../packages/workspace/context";
 import { HistoryImports } from "../../packages/workspace/imports";
+import { ProjectFiles } from "../../packages/workspace/project-files";
+import {
+  AgentToolTerminals,
+  loginShell,
+} from "../../packages/runtime/agent-tools";
+import { ToolIntegration } from "../../packages/runtime/tool-integration";
+import type { ToolHome } from "../../packages/applications/tool-settings";
+import { readToolUsage } from "../../packages/applications/tool-usage";
+import { agentToolFolders } from "../../packages/applications/agent-tools";
+import { ToolLimits } from "../../packages/runtime/tool-limits";
 import {
   ProjectCatalog,
   requireProjectFolder,
@@ -144,6 +167,11 @@ import {
   agentJobsPreferenceId,
 } from "../../packages/orchestration/agent-jobs";
 import { RuntimeOrchestrationDriver } from "../../packages/orchestration/runtime-driver";
+import { setupDismissedPreferenceId } from "../../packages/domain/setup-steps";
+import {
+  attentionPreferenceId,
+  readAttentionSettings,
+} from "../../packages/domain/attention";
 import { SessionSupervisor } from "../../packages/orchestration/session-engine";
 import { LoopSupervisor } from "../../packages/orchestration/loop-engine";
 import {
@@ -159,6 +187,7 @@ export interface TrustedInput {
   selectedAppId?: AppId;
   digest?: string;
   approved?: boolean;
+  /** The owner chose the tools' own prompts in the dialog that offers none. */
   /** Set only after the owner confirms a bypass mode in Topsl's own dialog. */
   confirmedTerminalMode?: TerminalModeId;
   /** Set only after the owner confirms turning auto-accept on at this level. */
@@ -168,12 +197,19 @@ export interface TrustedInput {
   /** Set only after the owner confirms turning on Claude Code's structured route. */
   confirmedClaudeRoute?: boolean;
 }
+const paneLayoutId = (projectId: string) => `pane-layout:${projectId}`;
+
 export class Service {
   readonly store: Store;
   readonly synchronization: SyncRepository;
   readonly revisions: RevisionRepository;
   readonly lifecycle: Lifecycle;
   readonly runtime: RuntimeManager;
+  /** Terminals of other agent tools, outside Topsl's runtimes (docs/Topsl_Design.md §5.14). */
+  readonly agentTools: AgentToolTerminals;
+  /** Where the other agent tools keep their own files. */
+  private readonly toolHome: ToolHome;
+  private readonly toolLimits: ToolLimits;
   readonly assisted: AssistedWorkflows;
   readonly coordinator: Coordinator;
   readonly checks: CheckExecutions;
@@ -188,6 +224,8 @@ export class Service {
   private contextFailure: string | null = null;
   /** The local project catalog (docs/UX_Cleanup_Plan.md §2). */
   readonly projects: ProjectCatalog;
+  /** Tracked file paths for the composer's "@" mentions; read-only. */
+  private readonly projectFiles = new ProjectFiles();
   /** The coordinator feature: goals, role groups and rounds (docs/Coordinator_Teams.md). */
   readonly orchestration: Orchestrator;
   /** Recursive Looping (experimental): the loop supervisor above the coordinator engine. */
@@ -213,8 +251,14 @@ export class Service {
     string,
     Array<{ path: string; change: "added" | "modified" | "deleted" }>
   >();
+  /** Goals with a Git commit in flight, so a second request cannot overlap it. */
+  private committingGoals = new Set<string>();
   private publishedActivity: boolean | undefined;
+  /** The last published attention facts: what really runs and which runs await approval. */
+  private publishedAttention = "";
   private catalogDirty = true;
+  /** The provider terminals in the last published state. */
+  private publishedTerminals = "";
   /** Reader tools installed for review attempts that have not dispatched yet. */
   private readers = new Map<string, ToolBinding>();
   /** Claude Code steps whose terminal Topsl is opening now. */
@@ -271,8 +315,43 @@ export class Service {
       { ...fixtureProviders },
       !!(isolatedTest && fixtureProviders),
     );
-    this.configuration = new Configuration(this.store, () =>
-      this.runtime.hasActive(),
+    // A test profile never reads or changes the tools' real files.
+    this.toolHome = isolatedTest
+      ? { home: path.join(directory, "home"), env: {} }
+      : { home: os.homedir(), env: process.env };
+    this.agentTools = new AgentToolTerminals({
+      store: this.store,
+      coordinator: this.coordinator,
+      emit,
+      changed: () => this.changed(true),
+      copies: path.join(directory, "tool-copies"),
+      integration: new ToolIntegration({
+        store: this.store,
+        home: this.toolHome,
+        hooks: path.join(directory, "tool-hooks"),
+        events: path.join(directory, "tool-events"),
+      }),
+      reserve: (project) => this.runtime.reserveFolder(project),
+      held: (projectId) =>
+        this.externallyHeld(projectId) ||
+        claudeStepHolding(this.store, projectId)
+          ? "Another tool or a workflow's Claude Code step holds this project folder. Finish it before opening another."
+          : null,
+    });
+    this.toolLimits = new ToolLimits({
+      home: this.toolHome,
+      tools: () => this.agentTools.tools(),
+      defaults: () => this.agentTools.defaults(),
+      folders: () => agentToolFolders(),
+      // On Windows, keys are in Topsl's own environment.
+      shell: () =>
+        isolatedTest || process.platform === "win32" ? null : loginShell(),
+      changed: () => this.changed(true),
+      keychain: !isolatedTest,
+    });
+    this.configuration = new Configuration(
+      this.store,
+      () => this.runtime.hasActive() || this.agentTools.hasOpen(),
     );
     this.context = new ContextServer(this.store, directory);
     this.replication = new LocalReplication(this.store, {
@@ -553,6 +632,7 @@ export class Service {
     });
   }
   async start(): Promise<void> {
+    this.agentTools.recover();
     // Unfinished native attempts are reconciled from their journals and left paused.
     await this.native.recover();
     await this.orchestration.recover();
@@ -727,6 +807,10 @@ export class Service {
       version: "0.1.3",
       // Follow the computer until the owner picks a theme; a pick is kept.
       theme: this.store.get<any>("preference", "theme")?.value ?? "system",
+      // The journeys read terminals from the page, where a graphics card leaves no text.
+      terminalGpu:
+        this.store.get<any>("preference", "terminal-gpu")?.value ??
+        !this.isolatedTest,
       applications: catalog,
       capabilities,
       serviceError: null,
@@ -744,7 +828,11 @@ export class Service {
       runs: includeMessages ? this.store.list("run") : [],
       usage: includeMessages ? this.store.list("usage") : [],
       approvals: includeMessages ? this.store.list("approval") : [],
-      terminals: includeMessages ? this.runtime.terminalState() : [],
+      terminals: this.runtime.terminalState(),
+      agentTools: {
+        ...this.agentTools.state(),
+        limits: this.toolLimits.state(),
+      },
       terminalModes: this.store.list<TerminalModePreference>(
         "terminal-mode-preference",
       ),
@@ -758,6 +846,14 @@ export class Service {
       claudeTranscriptRead: this.claudeTranscriptRead(),
       claudeStructuredRoute: this.runtime.claudeRoute(),
       agentJobs: { enabled: agentJobsEnabled(this.store) },
+      setup: {
+        dismissed:
+          this.store.get<any>("preference", setupDismissedPreferenceId)
+            ?.value === true,
+      },
+      attention: readAttentionSettings(
+        this.store.get<any>("preference", attentionPreferenceId)?.value,
+      ),
       allowances: this.store.list<AllowanceSnapshot>("allowance-snapshot"),
       providerBudgets: this.providerBudgets(),
     };
@@ -887,14 +983,8 @@ export class Service {
         `${terminalMode(provider, mode).label} needs your confirmation in Topsl's own dialog each time.`,
       );
     if (
-      this.runtime.isProjectBusy(project.id) ||
-      [
-        ...this.store.iterate<any>("assisted-handoff-state", {
-          projectId: project.id,
-        }),
-      ].some(
-        (h) => h.state === "externally-controlled" && !h.externalWritingStopped,
-      ) ||
+      this.projectBusy(project.id) ||
+      this.externallyHeld(project.id) ||
       claudeStepHolding(this.store, project.id)
     )
       throw new Error(
@@ -967,15 +1057,8 @@ export class Service {
       // writes in the folder. A review opens in its own copy.
       if (
         step.role !== "reviewer" &&
-        (this.runtime.isProjectBusy(project.id) ||
-          [
-            ...this.store.iterate<any>("assisted-handoff-state", {
-              projectId: project.id,
-            }),
-          ].some(
-            (h) =>
-              h.state === "externally-controlled" && !h.externalWritingStopped,
-          ) ||
+        (this.projectBusy(project.id) ||
+          this.externallyHeld(project.id) ||
           claudeStepHolding(this.store, project.id, step.id))
       )
         throw new Error(
@@ -1131,6 +1214,21 @@ export class Service {
     this.changed();
     return result;
   }
+  /** Whether a run, a terminal or another agent tool works in the project. */
+  private projectBusy(projectId: string): boolean {
+    return (
+      this.runtime.isProjectBusy(projectId) ||
+      this.agentTools.isProjectBusy(projectId)
+    );
+  }
+  /** Whether an assisted handoff's tool may still write in the project folder. */
+  private externallyHeld(projectId: string): boolean {
+    return [
+      ...this.store.iterate<any>("assisted-handoff-state", { projectId }),
+    ].some(
+      (h) => h.state === "externally-controlled" && !h.externalWritingStopped,
+    );
+  }
   private changed(catalog = false): void {
     if (catalog) this.catalogDirty = true;
     if (this.closing || this.notificationTimer) return;
@@ -1167,13 +1265,20 @@ export class Service {
               "SELECT 1 FROM documents WHERE kind='provider-budget' LIMIT 1",
             )
             .get();
+        // The page's tabs follow the open terminals.
+        const terminals = this.runtime
+          .terminalState()
+          .map((terminal) => terminal.id)
+          .join();
         if (
           this.catalogDirty ||
+          terminals !== this.publishedTerminals ||
           page.events.some((event) => catalogKinds.includes(event.kind)) ||
           (page.events.some((event) => ["run", "usage"].includes(event.kind)) &&
             budgeted())
         ) {
           this.catalogDirty = false;
+          this.publishedTerminals = terminals;
           this.emit({ type: "state", data: this.state(false) });
         }
         const active = !!this.store.db
@@ -1181,9 +1286,30 @@ export class Service {
             "SELECT 1 FROM documents WHERE (kind='run' AND json_extract(body,'$.status') IN ('starting','running','awaiting-approval')) OR (kind='job' AND json_extract(body,'$.state') IN ('downloading','verifying','applying')) LIMIT 1",
           )
           .get();
-        if (active !== this.publishedActivity) {
+        // Attention (apps/desktop/attention.ts) needs two narrower facts:
+        // whether anything runs apart from waiting for an approval, and
+        // which runs wait for one.
+        const running = !!this.store.db
+          .prepare(
+            "SELECT 1 FROM documents WHERE (kind='run' AND json_extract(body,'$.status') IN ('starting','running')) OR (kind='job' AND json_extract(body,'$.state') IN ('downloading','verifying','applying')) LIMIT 1",
+          )
+          .get();
+        const awaitingApproval = this.store.db
+          .prepare(
+            "SELECT json_extract(body,'$.id') AS id, json_extract(body,'$.projectId') AS projectId FROM documents WHERE kind='run' AND json_extract(body,'$.status')='awaiting-approval' ORDER BY id LIMIT 200",
+          )
+          .all();
+        const attention = JSON.stringify([running, awaitingApproval]);
+        if (
+          active !== this.publishedActivity ||
+          attention !== this.publishedAttention
+        ) {
           this.publishedActivity = active;
-          this.emit({ type: "activity", data: { active } });
+          this.publishedAttention = attention;
+          this.emit({
+            type: "activity",
+            data: { active, running, awaitingApproval },
+          });
         }
         if (page.hasMore) this.changed();
       }
@@ -1331,6 +1457,11 @@ export class Service {
             });
         }
       });
+      // Other agent tools are found by name in the same search.
+      if (!this.isolatedTest) {
+        await this.agentTools.find();
+        this.toolLimits.follow();
+      }
       this.lastDiscoveryAt = Date.now();
       this.changed();
       return found;
@@ -1361,11 +1492,17 @@ export class Service {
       | "claude-step"
       | "goal-acceptance"
       | "goal-application"
+      | "goal-commit"
+      | "agent-tool"
+      | "agent-tool-copy"
       | "loop-authority"
       | "loop-policy"
       | "loop-publication",
     id: string,
   ): LifecyclePlan | ConfigurationPlan | Approval | CheckPlan | unknown {
+    // Refused before any dialog when the program is gone.
+    if (kind === "agent-tool") return this.agentTools.review(id);
+    if (kind === "agent-tool-copy") return this.agentTools.reviewCopy(id);
     if (kind === "loop-authority") return this.loops.authorityReview(id);
     if (kind === "loop-policy") {
       // `${runId}:${base64url(JSON policy)}`: the proposed change to confirm.
@@ -1381,6 +1518,19 @@ export class Service {
         if (review.problems.length) throw new Error(review.problems.join(" "));
         return review;
       });
+    if (kind === "goal-commit") {
+      // `${goalId}:${base64url(message)}`: the commit to confirm. Refused
+      // before any dialog when Git or the applied files are not ready.
+      const at = id.lastIndexOf(":");
+      return goalCommitReview(
+        this.store,
+        id.slice(0, at),
+        Buffer.from(id.slice(at + 1), "base64url").toString("utf8"),
+      ).then(({ applied: _, ...review }) => {
+        if (review.problems.length) throw new Error(review.problems.join(" "));
+        return review;
+      });
+    }
     if (kind === "goal-application")
       // Refused before any dialog when the folder is dirty, changed or not Git.
       return this.orchestration.applicationReview(id).then((review) => {
@@ -1528,10 +1678,8 @@ export class Service {
     const limits: ProviderLimit[] = nativeAllowanceLimits(native, {
       quotaWait: (owner) => this.native.harness.resources.quotaWait(owner),
       connectionState: (connectionId) =>
-        this.native
-          .routeInfos()
-          .find((r) => r.connection.id === connectionId)?.connection.state ??
-        null,
+        this.native.routeInfos().find((r) => r.connection.id === connectionId)
+          ?.connection.state ?? null,
     });
     for (const snapshot of this.store.list<AllowanceSnapshot>(
       "allowance-snapshot",
@@ -1580,7 +1728,7 @@ export class Service {
     if (!("requestId" in command)) {
       const result = await this.dispatchCommand(command, trusted);
       if (
-        /^(theme|discover|trust-installation|select-runtime|runtime-(connect|models|account|qualify)|lifecycle-|project-|codex-project-|configuration-apply)/.test(
+        /^(theme|discover|trust-installation|select-runtime|runtime-(connect|models|account|qualify)|lifecycle-|project-(?!files-query$)|codex-project-|configuration-apply)/.test(
           command.type,
         )
       )
@@ -1642,6 +1790,9 @@ export class Service {
         "workflow-create",
         "task-create",
         "terminal-open",
+        "agent-tool-open",
+        "agent-tool-resume",
+        "agent-tool-copy-remove",
         "project-open",
         "claude-step-open",
         "claude-step-return",
@@ -2115,14 +2266,8 @@ export class Service {
       }
       case "project-threads-page": {
         this.require<Project>("project", command.projectId);
-        const words = (command.query ?? "")
-          .toLowerCase()
-          .split(/\s+/)
-          .filter(Boolean);
         const threads = this.projectThreads(command.projectId).filter((t) =>
-          words.every((w) =>
-            `${t.title} ${t.state} ${t.kind}`.toLowerCase().includes(w),
-          ),
+          threadMatchesQuery(t, command.query ?? ""),
         );
         const start = Number(command.cursor ?? 0) || 0;
         return {
@@ -2738,6 +2883,42 @@ export class Service {
         this.changed();
         return result;
       }
+      case "orchestration-candidate-diff":
+        return goalFileDiff(this.store, command.goalId, command.path);
+      case "loop-checkpoint-diff":
+        return loopCheckpointDiff(this.store, command.runId, command.path);
+      case "goal-commit-preview": {
+        const { applied: _, ...review } = await goalCommitReview(
+          this.store,
+          command.goalId,
+          null,
+        );
+        return review;
+      }
+      case "goal-commit": {
+        if (!trusted.digest)
+          throw new Error(
+            "Committing needs your native confirmation of the folder, branch, files and message.",
+          );
+        const goal = this.require<{ projectId: string }>(
+          "goal",
+          command.goalId,
+        );
+        this.replication.assertLocalOwner(goal.projectId);
+        if (this.committingGoals.has(command.goalId))
+          throw new Error("A commit for this goal is already running.");
+        this.committingGoals.add(command.goalId);
+        try {
+          const commit = await commitGoal(this.store, {
+            goalId: command.goalId,
+            message: command.message,
+            digest: trusted.digest,
+          });
+          return this.orchestration.recordCommit(command.goalId, commit);
+        } finally {
+          this.committingGoals.delete(command.goalId);
+        }
+      }
       case "candidate-diff-query": {
         this.require<Project>("project", command.projectId);
         const candidate = this.require<CandidateSnapshot>(
@@ -3110,6 +3291,23 @@ export class Service {
         this.store.put("preference", { id: "theme", value: command.theme });
         this.changed();
         return;
+      case "terminal-gpu-set":
+        this.store.put("preference", {
+          id: "terminal-gpu",
+          value: command.enabled,
+        });
+        this.changed();
+        return;
+      case "attention-settings-set": {
+        const value = {
+          needsYou: command.needsYou,
+          finished: command.finished,
+          keepAwake: command.keepAwake,
+        };
+        this.store.put("preference", { id: attentionPreferenceId, value });
+        this.changed();
+        return value;
+      }
       case "agent-jobs-set":
         // Agent jobs widen no member's permissions: a child is an ordinary
         // task of its goal, within the goal's grant, reviewed and
@@ -3124,6 +3322,13 @@ export class Service {
         });
         this.changed();
         return { enabled: command.enabled };
+      case "setup-dismiss":
+        this.store.put("preference", {
+          id: setupDismissedPreferenceId,
+          value: command.dismissed,
+        });
+        this.changed();
+        return { dismissed: command.dismissed };
       case "auto-accept-set":
         // Turning it on takes the owner's confirmation in Topsl's own dialog,
         // which the window cannot answer; turning it off takes none.
@@ -3296,7 +3501,9 @@ export class Service {
             "Relinking requires native folder selection and confirmation.",
           );
         if (
-          this.runtime.isProjectBusy(command.id) ||
+          this.projectBusy(command.id) ||
+          this.agentTools.hasOpenIn(command.id) ||
+          this.agentTools.hasUncertain(command.id) ||
           this.store
             .list<any>("run")
             .some(
@@ -3313,7 +3520,9 @@ export class Service {
             trusted.selectedPath,
             (updated: Project) => {
               if (
-                this.runtime.isProjectBusy(command.id) ||
+                this.projectBusy(command.id) ||
+                this.agentTools.hasOpenIn(command.id) ||
+                this.agentTools.hasUncertain(command.id) ||
                 [
                   ...this.store.iterate<any>("run", { projectId: command.id }),
                 ].some((run) =>
@@ -3400,6 +3609,12 @@ export class Service {
         return this.imports.read(command);
       case "history-import-excerpt":
         return this.imports.excerptSummary(command.projectId, command.id);
+      case "project-files-query":
+        return this.projectFiles.query(
+          this.store.get<Project>("project", command.projectId),
+          command.query,
+          command.limit,
+        );
       case "history-import-delete":
         if (!trusted.approved)
           throw new Error("Deleting an import needs a native confirmation.");
@@ -3627,15 +3842,95 @@ export class Service {
         return terminalId;
       }
       case "terminal-input":
-        return this.runtime.terminalInput(command.id, command.data);
+        return this.agentTools.has(command.id)
+          ? this.agentTools.input(command.id, command.data)
+          : this.runtime.terminalInput(command.id, command.data);
       case "terminal-resize":
-        return this.runtime.terminalResize(
-          command.id,
-          command.cols,
-          command.rows,
-        );
+        return this.agentTools.has(command.id)
+          ? this.agentTools.resize(command.id, command.cols, command.rows)
+          : this.runtime.terminalResize(command.id, command.cols, command.rows);
       case "terminal-close":
-        return this.runtime.terminalClose(command.id);
+        return this.agentTools.has(command.id)
+          ? this.agentTools.close(command.id)
+          : this.runtime.terminalClose(command.id);
+      case "agent-tools-find":
+        // A test profile searches for nothing on the computer.
+        return this.isolatedTest
+          ? this.agentTools.state().tools
+          : this.agentTools.find();
+      case "agent-tool-add":
+        if (!trusted.selectedPath || !trusted.approved)
+          throw new Error("Choose the program in Topsl's own dialog.");
+        return this.agentTools.add(trusted.selectedPath);
+      case "agent-tool-remove":
+        return this.agentTools.remove(command.id);
+      case "agent-tool-open":
+        return this.agentTools.start({
+          toolId: command.toolId,
+          project: await this.project(command.projectId),
+          place: command.place,
+          prompt: command.prompt,
+          confirmed: trusted.digest,
+        });
+      case "agent-tool-resume":
+        return this.agentTools.resume({
+          id: command.id,
+          project: await this.project(command.projectId),
+          confirmed: trusted.digest,
+        });
+      case "agent-tools-usage":
+        return readToolUsage(this.toolHome);
+      case "agent-tools-limits":
+        return this.toolLimits.read(true);
+      case "agent-tool-prompt-dismiss":
+        return this.agentTools.dismissPrompt(command.id);
+      case "agent-tool-defaults-set": {
+        const { type: _, ...change } = command;
+        await this.agentTools.setDefaults(change);
+        this.toolLimits.follow();
+        return;
+      }
+      case "agent-tool-set":
+        return this.agentTools.set(command.id, command);
+      case "agent-tool-copy-remove":
+        if (!trusted.approved)
+          throw new Error("Confirm in Topsl's own dialog to remove a copy.");
+        return this.agentTools.removeCopy(
+          command.id,
+          await this.project(command.projectId),
+        );
+      case "pane-layout-query": {
+        this.require<Project>("project", command.projectId);
+        return validLayout(
+          this.store.get<{ layout: unknown }>(
+            "preference",
+            paneLayoutId(command.projectId),
+          )?.layout,
+        );
+      }
+      case "pane-layout-save":
+        this.require<Project>("project", command.projectId);
+        this.store.put("preference", {
+          id: paneLayoutId(command.projectId),
+          layout: command.layout,
+        });
+        return null;
+      case "folder-changes":
+      case "folder-change-diff": {
+        const project = await this.project(command.projectId),
+          copy = command.copyId
+            ? this.agentTools.copy(command.copyId, project.id)
+            : null,
+          folder = copy?.root ?? project.realPath,
+          base = copy?.base ?? null;
+        return command.type === "folder-changes"
+          ? folderChanges(folder, base)
+          : folderChangeDiff(folder, base, command.path);
+      }
+      case "agent-tool-reconcile":
+        if (!trusted.approved)
+          throw new Error("Confirm in Topsl's own dialog that the tool ended.");
+        return this.agentTools.reconcile(command.id);
       case "configuration-read": {
         const result = await this.configuration.read(
           command.provider,
@@ -3757,6 +4052,7 @@ export class Service {
       this.native.close();
     } catch {}
     this.workflows.close();
+    this.toolLimits.close();
     clearInterval(this.workflowTimer);
     if (this.timer) clearInterval(this.timer);
     if (this.ownershipTimer) clearInterval(this.ownershipTimer);
@@ -3764,7 +4060,11 @@ export class Service {
     this.closePromise = (async () => {
       this.context.close();
       this.readers.clear();
-      await Promise.all([this.checks.shutdown(), this.runtime.close()]);
+      await Promise.all([
+        this.checks.shutdown(),
+        this.agentTools.shutdown(),
+        this.runtime.close(),
+      ]);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const settled = await Promise.race([
         Promise.allSettled([

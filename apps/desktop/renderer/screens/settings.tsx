@@ -10,7 +10,13 @@ import { claudeTranscriptOptions } from "../../../../packages/domain/claude-step
 import { claudeRouteOptions } from "../../../../packages/domain/claude-route";
 import { ActionButton } from "../components/action-button";
 import { Badge } from "../components/atlas";
+import { DiagnosticsActions } from "../components/diagnostics-actions";
 import { ImportsSection } from "./imports";
+import { ShortcutList } from "../components/shortcut-list";
+import { PagePurpose } from "../components/page-purpose";
+import { SetupStepsSetting } from "../components/setup-checklist";
+import { isMacPlatform } from "../../../../packages/domain/shortcuts";
+import { AttentionSection } from "./attention-settings";
 type Configuration = {
   path: string;
   text: string;
@@ -47,6 +53,7 @@ export function SettingsScreen({
       <div className="page-heading">
         <div>
           <h1>Settings</h1>
+          <PagePurpose view="settings" />
         </div>
       </div>
       <section className="settings-card" id="appearance">
@@ -64,7 +71,30 @@ export function SettingsScreen({
             </ActionButton>
           ))}
         </div>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={state.terminalGpu !== false}
+            onChange={(event) =>
+              void act({
+                type: "terminal-gpu-set",
+                enabled: event.target.checked,
+              })
+            }
+          />{" "}
+          Draw terminals with the graphics card
+        </label>
+        <p className="tiny">
+          Uses less of the processor while a tool redraws its screen. Turn it
+          off if terminal text looks wrong.
+        </p>
       </section>
+      <section className="settings-card" id="keyboard" aria-label="Keyboard">
+        <h2>Keyboard</h2>
+        <p>These shortcuts are fixed. The command palette lists them too.</p>
+        <ShortcutList mac={isMacPlatform(state.platform)} />
+      </section>
+      <SetupStepsSetting state={state} act={act} />
       <ImportsSection
         state={state}
         projectId={projectId}
@@ -185,6 +215,7 @@ export function SettingsScreen({
             : ""}
         </p>
       </section>
+      <AttentionSection state={state} act={act} />
       <section className="settings-card" aria-label="Agent jobs">
         <h2>Agent jobs</h2>
         <p>
@@ -334,6 +365,16 @@ export function SettingsScreen({
         ) : (
           <p>No native files have been changed through Topsl.</p>
         )}
+      </section>
+      <section className="settings-card" id="diagnostics">
+        <h2>Diagnostics</h2>
+        <p>
+          Topsl keeps a small log on this computer of crashes and of its own
+          processes stopping unexpectedly. It is plain text outside the
+          encrypted store, holds no prompts or provider output, and is never
+          sent anywhere.
+        </p>
+        <DiagnosticsActions />
       </section>
     </>
   );

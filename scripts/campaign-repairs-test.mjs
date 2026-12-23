@@ -344,12 +344,14 @@ try {
         .getByRole("button", { name: "Connect / test" })
         .click();
       await expect(
-        page.locator('p[role="status"]', {
+        page.locator(".status-region .status-pending p", {
           hasText: "Connecting the runtime…",
         }),
       ).toBeVisible();
       await expect(
-        page.locator('p[role="status"]', { hasText: "runtime connect" }),
+        page.locator(".status-region .status-pending p", {
+          hasText: "runtime connect",
+        }),
       ).toHaveCount(0);
       await page.getByRole("dialog", { name: "Native connection" }).waitFor();
       await page.keyboard.press("Escape");

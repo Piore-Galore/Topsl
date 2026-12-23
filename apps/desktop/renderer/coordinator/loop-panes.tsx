@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DiffFileList } from "../components/diff-view";
 import { label, newCommandId, type Run } from "./shared";
 
 /**
@@ -169,13 +170,20 @@ export function CheckpointPane({ view, run }: { view: any; run: Run }) {
           {view.checkpoint.changedSinceBase.length > 0 && (
             <details>
               <summary>Accumulated changes</summary>
-              <ul>
-                {view.checkpoint.changedSinceBase.map((f: any) => (
-                  <li key={f.path}>
-                    {f.change}: {f.path}
-                  </li>
-                ))}
-              </ul>
+              <p className="muted">Open a file to see its lines.</p>
+              <DiffFileList
+                files={view.checkpoint.changedSinceBase}
+                sourceKey={view.checkpoint.id}
+                load={(path) =>
+                  window.topsl
+                    .command({
+                      type: "loop-checkpoint-diff",
+                      runId: r.id,
+                      path,
+                    })
+                    .then((result: any) => result.file)
+                }
+              />
             </details>
           )}
           <div className="actions">

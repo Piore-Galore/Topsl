@@ -3268,11 +3268,7 @@ async function main() {
     );
     recipe("provider-tools", "terminal-chat", async () => {
       await navigate(page, "Provider tools");
-      // Switching projects hides the panel; the page offers it again.
-      const again = page.getByRole("button", {
-        name: /^Show active native terminal/,
-      });
-      if (await again.count()) await again.first().click();
+      // The terminal keeps its tab while another project is shown.
       await expect(page.locator(".terminal-panel")).toBeVisible();
     });
 

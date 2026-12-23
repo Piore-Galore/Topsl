@@ -241,20 +241,20 @@ try {
     fullPage: true,
   });
 
-  // Native tasks: an edit task on a private copy, reviewed, then applied.
+  // Topsl agent tasks: an edit task on a private copy, reviewed, then applied.
   await selectProject(page, "native-project");
-  await navigate(page, "Native tasks");
+  await navigate(page, "Topsl agent tasks");
   await expect(
-    page.getByRole("heading", { name: "Native tasks", exact: true }),
+    page.getByRole("heading", { name: "Topsl agent tasks", exact: true }),
   ).toBeVisible();
-  const form = page.getByRole("region", { name: "Start a native task" });
+  const form = page.getByRole("region", { name: "Start a Topsl agent task" });
   await form.getByLabel("Mode", { exact: true }).selectOption("edit");
   await form
     .getByLabel("Task", { exact: true })
     .fill("Fix add() in src/math.js");
   await form.getByRole("button", { name: "Start task", exact: true }).click();
   const detail = page.getByRole("region", {
-    name: "Native task Fix add() in src/math.js",
+    name: "Topsl agent task Fix add() in src/math.js",
   });
   await expect(detail.locator(".badge")).toHaveText("Completed", {
     timeout: 60_000,
@@ -282,9 +282,9 @@ try {
   });
 
   dialogs.push(...(await app.evaluate(() => globalThis.__dialogs)));
-  expect(dialogs).toContain("Start a native task?");
+  expect(dialogs).toContain("Start a Topsl agent task?");
   expect(dialogs).toContain(
-    "Apply this native task's changes to your project folder?",
+    "Apply this Topsl agent task's changes to your project folder?",
   );
   expect(
     dialogs.some((d) => d.startsWith("Store the API key from the clipboard")),
