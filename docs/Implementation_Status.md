@@ -1123,6 +1123,12 @@ The buttons **Show active native terminal** and **Show** *tool* are gone; the ta
 
 Three scripts that are run by hand (`campaign-ui-test`, `campaign-packaged-test` and `campaign-inspection`) looked for the removed buttons. They were adapted, but only their syntax was checked.
 
+**Follow-up — remote CI (23 December 2026, pull request [#55](https://github.com/Piore-Galore/Topsl/pull/55) at `95d8153`, after merging `main`).** This covers all the work of 22 and 23 December from the [Orca comparison](Orca_Comparison.md), not only the panes.
+
+- "Compile Topsl" ([run 51219393448](https://github.com/Piore-Galore/Topsl/actions/runs/51219393448)) passed on Linux x64 and on both kinds of Mac: the unit suite, the main desktop journey, the package, and the packaged session journey.
+- On Windows x64 the unit suite passed 1,682 tests, skipped 210 and failed 8, so the later steps did not run. All eight were assumptions in the tests, not faults in Topsl: the null device as a Git settings file, Unix file permissions, `/` in paths, and `/` as a folder around the home folder. The tests were corrected. One of them also used a file name that Windows does not allow. Later results are on the pull request.
+- The Windows run skips the tests that open other agent tools, and the main journey skips its terminal steps there. So opening tools, their status hooks, and tabs and panes have still not run on Windows.
+
 **Not established.**
 
 - **Real tools.** The terminals ran stand-in programs.

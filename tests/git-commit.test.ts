@@ -1,5 +1,6 @@
-import { afterEach, expect, test } from "vitest";
+import { afterAll, afterEach, expect, test } from "vitest";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -19,11 +20,16 @@ import {
   type AppliedFile,
 } from "../packages/workspace/git-commit";
 
-// The machine's own Git configuration must not decide these results.
+// The machine's own Git configuration must not decide these results. Git for
+// Windows refuses the null device here, and it may find that the temporary
+// folder belongs to another account.
+const settings = mkdtempSync(path.join(os.tmpdir(), "topsl-commit-config-"));
 const env = {
-  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_GLOBAL: path.join(settings, "gitconfig"),
   GIT_CONFIG_NOSYSTEM: "1",
 };
+writeFileSync(env.GIT_CONFIG_GLOBAL, "[safe]\n\tdirectory = *\n");
+afterAll(() => rmSync(settings, { recursive: true, force: true }));
 const roots: string[] = [];
 afterEach(async () => {
   for (const root of roots.splice(0))
@@ -65,11 +71,11 @@ async function repository(identity = true) {
 async function applied(root: string): Promise<AppliedFile[]> {
   await writeFile(path.join(root, "keep.txt"), "one\ntwo\n");
   await mkdir(path.join(root, "src"), { recursive: true });
-  await writeFile(path.join(root, "src", "new*file.txt"), "new\n");
+  await writeFile(path.join(root, "src", "new[X]file.txt"), "new\n");
   await rm(path.join(root, "old.txt"));
   return [
     { path: "keep.txt", change: "modified", hash: hash("one\ntwo\n") },
-    { path: "src/new*file.txt", change: "added", hash: hash("new\n") },
+    { path: "src/new[X]file.txt", change: "added", hash: hash("new\n") },
     { path: "old.txt", change: "deleted", hash: null },
   ];
 }
@@ -78,7 +84,7 @@ test("commits only the applied files and leaves other staged and unstaged work a
   const root = await repository();
   const files = await applied(root);
   // The owner's own work: one staged change, one new staged file, one
-  // untracked file whose name the applied path's `*` would match as a glob.
+  // untracked file whose name the applied path would match as a glob.
   await writeFile(path.join(root, "other.txt"), "staged by the owner\n");
   await writeFile(path.join(root, "mine.txt"), "mine\n");
   git(root, "add", "other.txt", "mine.txt");
@@ -90,7 +96,7 @@ test("commits only the applied files and leaves other staged and unstaged work a
   expect(preview.files.map((f) => f.path).sort()).toEqual([
     "keep.txt",
     "old.txt",
-    "src/new*file.txt",
+    "src/new[X]file.txt",
   ]);
   const before = git(root, "rev-parse", "HEAD");
   // The preview changed nothing.
@@ -107,7 +113,7 @@ test("commits only the applied files and leaves other staged and unstaged work a
   expect(result.files.sort()).toEqual([
     "keep.txt",
     "old.txt",
-    "src/new*file.txt",
+    "src/new[X]file.txt",
   ]);
   expect(git(root, "log", "-1", "--format=%s")).toBe("Apply the goal");
   expect(git(root, "rev-parse", "HEAD~1")).toBe(before);

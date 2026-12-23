@@ -1115,7 +1115,9 @@ describe("folder trust in the tools' own settings", () => {
     expect(after).toContain('"model": "x", // mine\n');
     expect(after).toContain("// work");
     expect(readJson(after).trustedFolders).toEqual(["/other", folder]);
-    expect((await stat(file)).mode & 0o777).toBe(0o640);
+    // Windows has no such permissions to keep.
+    if (process.platform !== "win32")
+      expect((await stat(file)).mode & 0o777).toBe(0o640);
     // Already trusted: nothing is written, and nothing is Topsl's to remove.
     expect(await trustToolFolder("copilot", where, folder)).toBeNull();
     expect(await text(file)).toBe(after);
@@ -1131,7 +1133,10 @@ describe("folder trust in the tools' own settings", () => {
             const file = (await trustToolFolder(id, where, folder))!;
             return [
               id,
-              [path.relative(where.home, file), readJson(await text(file))],
+              [
+                path.relative(where.home, file).replaceAll(path.sep, "/"),
+                readJson(await text(file)),
+              ],
             ] as const;
           },
         ),
@@ -1145,7 +1150,7 @@ describe("folder trust in the tools' own settings", () => {
       ".gemini/antigravity-cli/settings.json",
       { trustedWorkspaces: [folder] },
     ]);
-    const slug = folder.slice(1).replace(/[^a-zA-Z0-9]+/g, "-");
+    const slug = folder.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-/, "");
     expect(added.cursor[0]).toBe(`.cursor/projects/${slug}/.workspace-trusted`);
     expect(added.cursor[1]).toMatchObject({ workspacePath: folder });
     expect(added.kimi[0]).toMatch(
@@ -1179,7 +1184,11 @@ describe("folder trust in the tools' own settings", () => {
   });
   test("neither the home folder nor one around it is ever trusted", async () => {
     const { where } = await prepare();
-    for (const folder of [where.home, path.dirname(where.home), "/"])
+    for (const folder of [
+      where.home,
+      path.dirname(where.home),
+      path.parse(where.home).root,
+    ])
       expect(await trustToolFolder("qoder", where, folder)).toBeNull();
     expect(existsSync(path.join(where.home, ".qoder"))).toBe(false);
   });
