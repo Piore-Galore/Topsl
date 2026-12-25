@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CONVERSATION_TITLE,
   threadTitle,
@@ -8,6 +8,7 @@ import type {
   TopslSession,
 } from "../../../../packages/domain/sessions";
 import { Freshness } from "../components/freshness";
+import { ModelTurn, useQuoteIntoDraft } from "../components/markdown";
 import { useDraft } from "../state/drafts";
 import { ScopedReadFence, useScopedRefresh } from "../state/scoped";
 import { answering, planTasks, threadTimeline } from "../state/thread-view";
@@ -81,10 +82,12 @@ export function ComposerModes({
  */
 export function SessionThread({
   projectId,
+  projectPath,
   sessionId,
   onThread,
 }: {
   projectId: string;
+  projectPath?: string;
   sessionId: string;
   onThread: (threadId: string | null) => void;
 }) {
@@ -98,7 +101,9 @@ export function SessionThread({
   const [mode, setMode] = useState<ComposerMode | null>(null);
   const [target, setTarget] = useState<"current" | "new">("current");
   const [kind, setKind] = useState<"code" | "information">("code");
-  const [draft, setDraft] = useDraft(`${projectId}:session:${sessionId}`);
+  const draftKey = `${projectId}:session:${sessionId}`;
+  const [draft, setDraft] = useDraft(draftKey);
+  const quote = useQuoteIntoDraft(draftKey, setDraft);
   const reads = useRef(new ScopedReadFence(projectId));
   async function refresh() {
     const ticket = reads.current.begin();
@@ -122,6 +127,16 @@ export function SessionThread({
   const { submit, busy } = useSubmission();
   useRuntimeRefresh(refresh);
   const conversation = snapshot?.conversations?.[0];
+  const turns: any[] | undefined = conversation?.messages;
+  // The owner's earlier messages, newest last, for the composer's recall.
+  const history = useMemo(
+    () =>
+      (turns ?? [])
+        .filter((m) => m.role === "user" && typeof m.text === "string")
+        .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+        .map((m) => m.text as string),
+    [turns],
+  );
   const session: TopslSession | undefined = query?.session;
   const goals: any[] = snapshot?.goals ?? [];
   const intakes: any[] = query?.intakes ?? [];
@@ -335,7 +350,11 @@ export function SessionThread({
                       <span className="turn-author">
                         {author[message.role]}
                       </span>
-                      <div className="turn-text">{message.text}</div>
+                      {message.role === "coordinator" ? (
+                        <ModelTurn text={message.text} onQuote={quote} />
+                      ) : (
+                        <div className="turn-text">{message.text}</div>
+                      )}
                       {alternatives && (
                         <div
                           className="actions"
@@ -420,6 +439,9 @@ export function SessionThread({
               onSend={() => void send()}
               sending={busy}
               loading={!read}
+              projectId={projectId}
+              projectPath={projectPath}
+              history={history}
               note={composerModeHints[composerMode]}
               placeholder={
                 aimed

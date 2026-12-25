@@ -1,0 +1,121 @@
+/* The composer's file mentions, drop target and blocked state. Loaded before
+   atlas.css, so selectors here are specific enough to win where they must. */
+.thread-composer .composer-field textarea {
+  box-sizing: border-box;
+  resize: none;
+  max-height: 40vh;
+}
+.thread-composer.composer-dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  background: var(--accent-soft);
+}
+.composer-mentions {
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.composer-mentions ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.composer-mentions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.composer-mentions li:hover {
+  background: var(--accent-soft);
+}
+.composer-mentions li[aria-selected="true"] {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+.composer-mentions ul[aria-busy="true"] {
+  opacity: 0.7;
+}
+.composer-mention-name {
+  font-weight: 600;
+}
+.composer-mention-folder,
+.composer-mentions .composer-mentions-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+.composer-mentions .composer-mentions-status {
+  margin: 0;
+  padding: 4px 12px;
+}
+.composer-mentions ul + .composer-mentions-status {
+  border-top: 1px solid var(--line);
+}
+.thread-composer .composer-notice {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border: 1px solid var(--warm-line);
+  border-radius: 6px;
+  background: var(--warm-soft);
+  color: var(--warm-ink);
+  font-size: 12.5px;
+}
+.thread-composer .composer-notice:empty {
+  display: none;
+}
+.thread-composer .composer-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--warm-line);
+  border-radius: 6px;
+  background: var(--warm-soft);
+  color: var(--warm-ink);
+  font-size: 13px;
+}
+.thread-composer .composer-blocked > span {
+  flex: 1 1 260px;
+}
+.composer-options .team-summary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  text-align: left;
+}
+.team-summary-button .options-label {
+  font-weight: 600;
+}
+.team-summary-button .options-summary {
+  color: var(--muted);
+}
+.team-summary-button .options-chevron {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  flex: 0 0 auto;
+  margin: 0 2px 2px;
+}
+.team-summary-button[aria-expanded="true"] .options-chevron {
+  transform: rotate(-135deg);
+  margin: 2px 2px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .team-summary-button .options-chevron {
+    transition: transform 0.12s;
+  }
+}

@@ -16,6 +16,11 @@ import type { Goal, RoleRound } from "../packages/domain/role-groups";
 import type { CandidateSnapshot } from "../packages/workflows/candidates";
 import { candidateFileBytes } from "../packages/workflows/candidates";
 import { fixture, gitExecutable } from "./helpers";
+import { commitMessageFrom } from "../packages/workspace/git-commit";
+import {
+  commitConfirmationText,
+  commitReviewId,
+} from "../packages/domain/goal-commit";
 
 /**
  * Service-level coordinator runs over the real runtime manager, attempts,
@@ -539,6 +544,83 @@ test("a required check runs against the exact integrated candidate, gates accept
   await expect(f.service.review("goal-application", goal.id)).rejects.toThrow(
     /already applied/,
   );
+
+  // The session's line diff reads the goal's own baseline and candidate.
+  const diff: any = await f.service.command({
+    type: "orchestration-candidate-diff",
+    goalId: goal.id,
+    path: "file.ts",
+  });
+  expect(diff).toMatchObject({
+    candidateId: goal.candidateId,
+    baseCandidateId: goal.baselineCandidateId,
+    file: { kind: "modified", added: 1, removed: 1 },
+  });
+  expect(diff.file.hunks[0].rows.map((r: any) => [r.kind, r.text])).toEqual([
+    ["remove", "export const value = 1;"],
+    ["add", "export const value = 2;"],
+  ]);
+  await expect(
+    f.service.command({
+      type: "orchestration-candidate-diff",
+      goalId: goal.id,
+      path: "missing.ts",
+    }),
+  ).rejects.toThrow(/not part of this change/);
+
+  // Committing the applied file: previewed, natively confirmed, recorded.
+  git(f.project, "config", "user.name", "Test Owner");
+  git(f.project, "config", "user.email", "owner@example.test");
+  git(f.project, "config", "commit.gpgsign", "false");
+  const preview: any = await f.service.command({
+    type: "goal-commit-preview",
+    goalId: goal.id,
+  });
+  expect(preview).toMatchObject({
+    root: f.project,
+    files: [{ path: "file.ts", change: "modified" }],
+    problems: [],
+    message: commitMessageFrom(goal.objective),
+  });
+  await expect(
+    f.service.command({
+      type: "goal-commit",
+      goalId: goal.id,
+      message: "Set value to two",
+    }),
+  ).rejects.toThrow(/native confirmation/);
+  // A confirmation of a different message does not authorize this one.
+  await expect(
+    f.service.command(
+      { type: "goal-commit", goalId: goal.id, message: "Set value to two" },
+      { digest: preview.digest },
+    ),
+  ).rejects.toThrow(/stale/);
+  const head = git(f.project, "rev-parse", "HEAD");
+  const confirmed = (await f.service.review(
+    "goal-commit",
+    commitReviewId(goal.id, "Set value to two"),
+  )) as any;
+  expect(confirmed.message).toBe("Set value to two");
+  expect(commitConfirmationText(confirmed)).toContain("modified: file.ts");
+  goal = await f.service.command(
+    { type: "goal-commit", goalId: goal.id, message: "Set value to two" },
+    { digest: confirmed.digest },
+  );
+  expect(goal.application!.commit).toMatchObject({
+    id: git(f.project, "rev-parse", "HEAD").trim(),
+    message: "Set value to two",
+    files: ["file.ts"],
+    by: "local-user",
+  });
+  expect(git(f.project, "rev-parse", "HEAD~1")).toBe(head);
+  expect(git(f.project, "status", "--porcelain")).toBe("");
+  expect(
+    f.service.orchestration.goalView(goal.id).application?.commit?.id,
+  ).toBe(goal.application!.commit!.id);
+  await expect(
+    f.service.review("goal-commit", commitReviewId(goal.id, "again")),
+  ).rejects.toThrow(/already committed from Topsl/);
 });
 
 test("two implementers' different versions of one file conflict; the owner's per-file choice is integrated and reviewed", async () => {

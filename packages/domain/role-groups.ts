@@ -858,6 +858,21 @@ export interface GoalApplication {
   detail: string;
   by: string;
   at: string;
+  /** The Git commit of these files that the owner made from Topsl, if any. */
+  commit?: GoalCommit | null;
+}
+
+/** A commit of a goal's applied files, made after native confirmation. */
+export interface GoalCommit {
+  id: string;
+  /** Git made the commit but was stopped before it finished, as by a slow hook. */
+  interrupted?: boolean;
+  /** Null when HEAD was detached. */
+  branch: string | null;
+  message: string;
+  files: string[];
+  by: string;
+  at: string;
 }
 
 export interface Goal {

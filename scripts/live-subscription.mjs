@@ -222,7 +222,7 @@ try {
                       ? "Allow unattended Claude Code"
                       : message === "Continue with ChatGPT?" && policy.chatgpt
                         ? "Continue with ChatGPT"
-                        : message === "Start a native task?" &&
+                        : message === "Start a Topsl agent task?" &&
                             detail.startsWith("Route: chatgpt/live → ")
                           ? "Start task"
                           : null;

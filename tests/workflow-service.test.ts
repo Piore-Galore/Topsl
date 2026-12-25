@@ -460,16 +460,21 @@ test("a workflow lists the requests its running build waits on, and the owner's 
     { digest: request.digest },
   );
   expect(await waiting()).toEqual([]);
-  expect(
-    f
-      .frames()
-      .some(
-        ({ from, frame }) =>
-          from === "topsl" &&
-          frame.id === "ask-command" &&
-          frame.result?.decision === "decline",
-      ),
-  ).toBe(true);
+  // The stand-in writes the answer down once it has read it.
+  await vi.waitFor(
+    () =>
+      expect(
+        f
+          .frames()
+          .some(
+            ({ from, frame }) =>
+              from === "topsl" &&
+              frame.id === "ask-command" &&
+              frame.result?.decision === "decline",
+          ),
+      ).toBe(true),
+    { timeout: 10_000 },
+  );
   await vi.waitFor(() =>
     expect(f.service.store.get<any>("builder-reviewer", state.id)?.stage).toBe(
       "checking",

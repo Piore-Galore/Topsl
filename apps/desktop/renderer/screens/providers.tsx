@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PagePurpose } from "../components/page-purpose";
 import type {
   AppState,
   Installation,
@@ -6,6 +7,7 @@ import type {
 } from "../../../../packages/domain/types";
 import type { Command } from "../../../../packages/domain/commands";
 import type { ProviderModel } from "../../../../packages/providers/contract";
+import { AgentToolsSection } from "../components/agent-tools";
 import { ActionButton } from "../components/action-button";
 import { Badge } from "../components/atlas";
 import { ProviderUsage } from "../components/allowance";
@@ -58,6 +60,7 @@ export function ProvidersScreen({
       <div className="page-heading">
         <div>
           <h1>Providers</h1>
+          <PagePurpose view="providers" />
         </div>
         <div className="actions">
           <ActionButton onClick={() => void act({ type: "select-runtime" })}>
@@ -279,6 +282,7 @@ export function ProvidersScreen({
           );
         })}
       </div>
+      <AgentToolsSection state={state} act={act} />
       <section className="jobs">
         <div className="section-heading">
           <h2>Operations</h2>

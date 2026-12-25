@@ -4,7 +4,6 @@ import {
   reviewOutputSchema,
 } from "../workflows/builder-reviewer";
 import os from "node:os";
-import { closeSync, openSync, readSync } from "node:fs";
 import {
   RuntimeAcceptanceRegistry,
   runtimeBindingId,
@@ -33,6 +32,7 @@ import {
 import { spawn as spawnPty, type IPty } from "node-pty";
 import { RpcPeer } from "./rpc";
 import { processGroupPresent, type ProcessEvidence } from "./process-lifecycle";
+import { recordedProcessMayRemain } from "./recorded-process";
 import { Coordinator, type RuntimeExecution } from "./coordinator";
 import type { ExecutionPurpose } from "../domain/role-groups";
 import { purposeRequirements } from "../orchestration/roles";
@@ -91,13 +91,7 @@ import type {
   Run,
   ServiceEvent,
 } from "../domain/types";
-import {
-  hash,
-  now,
-  safeError,
-  stable,
-  uid,
-} from "../domain/invariants";
+import { hash, now, safeError, stable, uid } from "../domain/invariants";
 import {
   affectedProcesses,
   billingConflicts,
@@ -821,7 +815,9 @@ export class RuntimeManager {
           ? [report.model]
           : []),
         ...(report.modelChecks ?? [])
-          .filter((check) => check.passed && check.reportedModel === check.model)
+          .filter(
+            (check) => check.passed && check.reportedModel === check.model,
+          )
           .map((check) => check.model),
       ];
     if (!observed.length || !report.account) return;
@@ -2238,6 +2234,11 @@ export class RuntimeManager {
     if (!t) throw new Error("Terminal is closed.");
     t.process.write(data);
   }
+  /** Reserves a folder while a terminal that is not a provider's opens in it. */
+  reserveFolder(project: Project): () => void {
+    const key = this.reserveWorkspace(project);
+    return () => void this.openingWorkspaces.delete(key);
+  }
   private reserveWorkspace(project: Project): string {
     if (this.closing)
       throw new Error("Runtime dispatch is stopped for shutdown.");
@@ -2274,24 +2275,6 @@ export class RuntimeManager {
     this.openingWorkspaces.set(key, project.id);
     return key;
   }
-  /**
-   * Whether the live process holding a run's recorded PID may be that run's
-   * process. A PID is reused after a restart, so liveness alone would block
-   * reconciliation forever. Anything that cannot be established counts as
-   * the run's own process.
-   */
-  private async recordedProcessMayRemain(run: Run): Promise<boolean> {
-    // No process alive now started before this computer booted. The margin
-    // covers the imprecision of the reported uptime.
-    const booted = Date.now() - os.uptime() * 1000;
-    if (Date.parse(run.createdAt) < booted - 60_000) return false;
-    // The run recorded no process identity, so the live process's executable
-    // is compared with the installation's real path.
-    const i = this.store.get<Installation>("installation", run.installationId);
-    if (!i || !reportsOwnExecutable(i.realPath)) return true;
-    const processes = await affectedProcesses([i.realPath]);
-    return processes === null || processes.includes(run.nativePid!);
-  }
   async reconcile(id: string): Promise<void> {
     const run = this.store.get<Run>("run", id);
     if (!run || run.status !== "uncertain")
@@ -2314,7 +2297,16 @@ export class RuntimeManager {
         // identified below like any other live process.
         else if (e.code !== "EPERM") throw e;
       }
-      if (present && (await this.recordedProcessMayRemain(run)))
+      if (
+        present &&
+        (await recordedProcessMayRemain({
+          pid: run.nativePid,
+          createdAt: run.createdAt,
+          realPath:
+            this.store.get<Installation>("installation", run.installationId)
+              ?.realPath ?? null,
+        }))
+      )
         throw new Error(
           "The native process is still present. Close it in its native application before reconciling.",
         );
@@ -2392,27 +2384,5 @@ export class RuntimeManager {
       if (this.ownsCoordinator) this.coordinator.close();
     })();
     return this.closePromise;
-  }
-}
-
-/**
- * Whether a process started from this file reports the file as its
- * executable. A script or a command shim runs under its interpreter, so its
- * path cannot tell that process from an unrelated one.
- */
-function reportsOwnExecutable(file: string): boolean {
-  if (process.platform === "win32") return /\.exe$/i.test(file);
-  try {
-    const descriptor = openSync(file, "r");
-    try {
-      const head = Buffer.alloc(2);
-      return (
-        readSync(descriptor, head, 0, 2, 0) === 2 && head.toString() !== "#!"
-      );
-    } finally {
-      closeSync(descriptor);
-    }
-  } catch {
-    return false;
   }
 }

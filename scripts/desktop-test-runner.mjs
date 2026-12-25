@@ -15,6 +15,7 @@ const scripts = process.argv.slice(2).length
       "scripts/desktop-usage-test.mjs",
       "scripts/desktop-providers-test.mjs",
       "scripts/desktop-native-test.mjs",
+      "scripts/desktop-workbench-test.mjs",
     ];
 function report(script, detail) {
   if (process.env.GITHUB_ACTIONS === "true") {

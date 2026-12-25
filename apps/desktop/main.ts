@@ -6,6 +6,8 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  Notification,
+  powerSaveBlocker,
   shell,
   utilityProcess,
   type UtilityProcess,
@@ -13,7 +15,7 @@ import {
 import { watchFile } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openVault } from "./vault";
+import { openVault, unlockRefusal, vaultStatus } from "./vault";
 import { commandSchema, type Command } from "../../packages/domain/commands";
 import { catalog, capabilities } from "../../packages/domain/catalog";
 import type {
@@ -48,12 +50,37 @@ import { testProfileSettings } from "./test-profile";
 import { childOutput, debugSettings, inspectArgs } from "./debug-settings";
 import { ProxyHost, proxyBundle } from "./proxy-host";
 import { connectionCommandTypes } from "../../packages/domain/native-commands";
+import {
+  commitConfirmationText,
+  commitReviewId,
+} from "../../packages/domain/goal-commit";
+import {
+  agentToolConfirmation,
+  agentToolCopyConfirmation,
+  type AgentToolCopyReview,
+  type AgentToolReview,
+} from "../../packages/domain/agent-tools";
+import { attachCrashLog } from "./crash-log";
+import {
+  diagnosticsReport,
+  openExternalLink,
+  profileCrashLog,
+  revealLogs,
+  saveDiagnostics,
+} from "./diagnostics-host";
+import { AttentionController, electronAttentionHost } from "./attention";
+import { defaultAttentionSettings } from "../../packages/domain/attention";
 
 const testProfile = testProfileSettings(process.env, app.isPackaged),
   isolatedTest = !!testProfile;
 if (testProfile) app.setPath("userData", testProfile.profile);
 /** `npm run debug`'s switches; null in a packaged or ordinary run. */
 const debug = debugSettings(process.env, app.isPackaged);
+/** The local crash log; created after any test profile moved `userData`. */
+const crashLog = profileCrashLog();
+attachCrashLog(crashLog, { process, app });
+/** The diagnostics report last shown to the owner, which is the text a save writes. */
+let diagnosticsPreview: string | null = null;
 // A second instance leaves at once. `app.quit()` would let this module go on
 // to register its start-up, which could open a window on the same profile.
 const primaryInstance = app.requestSingleInstanceLock();
@@ -68,6 +95,10 @@ let quitting = false;
 let closeApproved = false;
 let closeReview = false;
 let activeControl = false;
+/** Notifications, the badge and the keep-awake hold; null while locked. */
+let attention: AttentionController | null = null;
+/** The service's last activity report, which can arrive before the controller exists. */
+let lastActivity: { type: string; data?: any } | null = null;
 let state: AppState = {
   locked: true,
   lockReason: "Unlocking the local vault…",
@@ -155,13 +186,23 @@ function officialLink(target: string): boolean {
     [a.website, a.docs, a.releaseNotes].includes(target),
   );
 }
-async function unlock(passphrase?: string): Promise<AppState> {
+async function unlock(
+  passphrase?: string,
+  create?: boolean,
+): Promise<AppState> {
   if (unlocking) throw new Error("The vault is already opening.");
   if (!state.locked) return state;
   unlocking = true;
   let child: UtilityProcess | null = null;
   try {
     const directory = app.getPath("userData");
+    // A passphrase creates a vault only from "Create vault", and that never
+    // applies to a vault that exists. The lock screen is told what was read
+    // only if this attempt fails, so it offers nothing while one is running.
+    const refused = isolatedTest
+      ? null
+      : unlockRefusal(await vaultStatus(directory), { passphrase, create });
+    if (refused) throw new Error(refused);
     const key = await openVault(
       directory,
       isolatedTest ? "Topsl isolated test passphrase" : passphrase,
@@ -207,6 +248,9 @@ async function unlock(passphrase?: string): Promise<AppState> {
           ].includes(message.event.type)
         )
           publish(message.event);
+        // After the branches above, so attention sees the stored state.
+        if (message.event.type === "activity") lastActivity = message.event;
+        attention?.serviceEvent(message.event);
       } else {
         const task = pending.get(message.id);
         if (!task) return;
@@ -217,11 +261,15 @@ async function unlock(passphrase?: string): Promise<AppState> {
           : task.resolve(message.value);
       }
     });
-    forked.on("exit", () => {
+    forked.on("exit", (code) => {
       // Only the current worker's exit ends the pending requests; an earlier
       // worker stopped after a failed start must not take its successor down.
       if (worker !== forked) return;
+      if (!quitting) crashLog.record("service-exit", code);
       worker = null;
+      attention?.dispose();
+      attention = null;
+      lastActivity = null;
       for (const p of pending.values()) {
         clearTimeout(p.timer);
         p.reject(
@@ -283,6 +331,7 @@ async function unlock(passphrase?: string): Promise<AppState> {
       },
       report: (message) => publish({ type: "error", data: message }),
       quitting: () => quitting,
+      onUnexpectedExit: (code) => crashLog.record("proxy-exit", code),
     });
     void proxyHost.start().catch((error) =>
       publish({
@@ -290,6 +339,26 @@ async function unlock(passphrase?: string): Promise<AppState> {
         data: `The Topsl proxy did not start: ${safeError(error)}`,
       }),
     );
+    attention?.dispose();
+    attention = new AttentionController(
+      electronAttentionHost({
+        app,
+        Notification,
+        powerSaveBlocker,
+        platform: process.platform,
+        // A test profile shows no notification or badge and holds nothing awake.
+        inert: isolatedTest,
+        window: () => window,
+        projects: () => state.projects.map((p) => ({ id: p.id, name: p.name })),
+        tools: () => state.agentTools?.terminals ?? [],
+        settings: () => state.attention ?? defaultAttentionSettings,
+        command: (command) =>
+          request({ kind: "command", command, trusted: {} }),
+        publish,
+      }),
+    );
+    attention.serviceEvent(lastActivity);
+    attention.start();
     return state;
   } catch (e) {
     // Stop the service that did not start, so a retry never runs a second
@@ -298,7 +367,12 @@ async function unlock(passphrase?: string): Promise<AppState> {
       if (worker === child) worker = null;
       child.kill();
     }
-    state = { ...state, locked: true, lockReason: safeError(e) };
+    state = {
+      ...state,
+      locked: true,
+      lockReason: safeError(e),
+      vault: await vaultStatus(app.getPath("userData")),
+    };
     publish({ type: "state", data: state });
     throw e;
   } finally {
@@ -369,11 +443,28 @@ async function confirm(
 }
 async function dispatch(command: Command): Promise<any> {
   if (command.type === "state") return state;
-  if (command.type === "unlock") return unlock(command.passphrase);
+  // Before the locked check: the log is the main process's own, and it is
+  // needed most when the vault will not open.
+  if (command.type === "diagnostics-reveal") return revealLogs(crashLog);
+  if (command.type === "diagnostics-export") {
+    if (command.step === "preview") {
+      diagnosticsPreview = diagnosticsReport(crashLog, state);
+      return { text: diagnosticsPreview };
+    }
+    if (diagnosticsPreview === null)
+      throw new Error("Show the diagnostics report before saving it.");
+    return { saved: await saveDiagnostics(window, diagnosticsPreview) };
+  }
+  if (command.type === "unlock")
+    return unlock(command.passphrase, command.create);
   if (state.locked || state.serviceError)
     throw new Error(
       state.lockReason ?? state.serviceError ?? "The vault is locked.",
     );
+  // Never reaches the service: the address is checked, then the owner
+  // confirms the full address in a native dialog before anything opens.
+  if (command.type === "open-external")
+    return { opened: await openExternalLink(command.url, confirm) };
   const trusted: TrustedInput = {};
   if (connectionCommandTypes.has(command.type)) {
     if (!proxyHost) throw new Error("The Topsl proxy is not running.");
@@ -398,7 +489,7 @@ async function dispatch(command: Command): Promise<any> {
             : "the gateway's own billing";
     if (
       !(await confirm(
-        "Start a native task?",
+        "Start a Topsl agent task?",
         `Route: ${route.alias} → ${route.upstreamModel} on ${connection.label}. Requests count against ${funding}; Topsl never switches to another account or billing route.\n\nMode: ${command.mode === "edit" ? "edit a private copy of the project (you review the changes before anything reaches your folder)" : "read-only investigation"}.\nCommands: ${command.processes ? `allowed in Topsl's sandbox, network ${command.networkDomains.length ? `to ${command.networkDomains.join(", ")}` : "off"}` : "not allowed"}.\nChecks: ${command.checks.map((c) => c.name).join(", ") || "none"}.\nChild agents: ${command.delegation ? "allowed (at most 2 levels, 4 active)" : "not allowed"}.\nMCP servers: ${command.mcpServerIds.length || "none"}.\nAt most ${command.maxRequests ?? 50} model requests, including retries and compaction.`,
         "Start task",
       ))
@@ -414,7 +505,7 @@ async function dispatch(command: Command): Promise<any> {
     if (preview.problems?.length) throw new Error(preview.problems.join(" "));
     if (
       !(await confirm(
-        "Apply this native task's changes to your project folder?",
+        "Apply this Topsl agent task's changes to your project folder?",
         `${preview.root}\n\n${changedFilesText(preview.files)}\n\nTopsl writes exactly the reviewed candidate, checks that the folder still matches the task's starting point, and reads every file back.`,
         "Apply changes",
       ))
@@ -436,7 +527,7 @@ async function dispatch(command: Command): Promise<any> {
         command.type === "native-mcp-inspect"
           ? "Start this MCP server to list its tools?"
           : `Admit ${what}?`,
-        `${what}\n\nIt runs in Topsl's sandbox with ${command.type === "native-hook-admit" ? "no network and a read-only workspace" : `network ${"networkDomains" in command && command.networkDomains.length ? `to ${command.networkDomains.join(", ")}` : "off"}`}. ${command.type === "native-mcp-inspect" ? "Nothing is admitted yet." : "Native tasks you start may use it; a server whose tools change must be admitted again."}`,
+        `${what}\n\nIt runs in Topsl's sandbox with ${command.type === "native-hook-admit" ? "no network and a read-only workspace" : `network ${"networkDomains" in command && command.networkDomains.length ? `to ${command.networkDomains.join(", ")}` : "off"}`}. ${command.type === "native-mcp-inspect" ? "Nothing is admitted yet." : "Topsl agent tasks you start may use it; a server whose tools change must be admitted again."}`,
         command.type === "native-mcp-inspect" ? "Start and list" : "Admit",
       ))
     )
@@ -574,6 +665,84 @@ async function dispatch(command: Command): Promise<any> {
         ? "openai.codex-cli"
         : "anthropic.claude-code-cli";
     trusted.approved = true;
+  }
+  if (command.type === "agent-tool-add") {
+    const selected = await dialog.showOpenDialog(window!, {
+      title: "Choose a command-line agent tool",
+      message:
+        "Topsl will only open it in a terminal, outside its approvals and usage records.",
+      properties: ["openFile", "showHiddenFiles"],
+    });
+    if (selected.canceled) return null;
+    trusted.selectedPath = selected.filePaths[0];
+    trusted.approved = true;
+  }
+  if (
+    command.type === "agent-tool-open" ||
+    command.type === "agent-tool-resume"
+  ) {
+    const earlier =
+      command.type === "agent-tool-resume"
+        ? state.agentTools?.past.find((past) => past.id === command.id)
+        : undefined;
+    const toolId =
+      command.type === "agent-tool-open" ? command.toolId : earlier?.toolId;
+    if (!toolId) throw new Error("This session is no longer listed.");
+    const place =
+      command.type === "agent-tool-open"
+        ? (command.place ?? state.agentTools?.defaults.place)
+        : (earlier?.copyId ?? "project");
+    const project = state.projects.find((p) => p.id === command.projectId);
+    if (!project) throw new Error("Refresh the project list first.");
+    const review: AgentToolReview = await request({
+      kind: "review",
+      recordKind: "agent-tool",
+      recordId: toolId,
+    });
+    // Only if the owner wants to be asked before each program first opens. The
+    // service refuses one they have not allowed.
+    if (!review.approved) {
+      const copy = state.agentTools?.copies.find((c) => c.id === place);
+      const text = agentToolConfirmation(
+        review,
+        place === "new-copy"
+          ? `a new Git worktree of ${project.realPath}, on a branch of its own${
+              command.type === "agent-tool-open" && !command.place
+                ? ". A project without Git opens in its own folder"
+                : ""
+            }`
+          : (copy?.folder ?? project.realPath),
+      );
+      if (
+        !(await confirm(text.message, text.detail, text.affirmative, "warning"))
+      )
+        return null;
+      trusted.digest = review.digest;
+    }
+  }
+  if (command.type === "agent-tool-copy-remove") {
+    const review: AgentToolCopyReview = await request({
+      kind: "review",
+      recordKind: "agent-tool-copy",
+      recordId: command.id,
+    });
+    const text = agentToolCopyConfirmation(review);
+    trusted.approved = await confirm(
+      text.message,
+      text.detail,
+      text.affirmative,
+      "warning",
+    );
+    if (!trusted.approved) return null;
+  }
+  if (command.type === "agent-tool-reconcile") {
+    const left = state.agentTools?.terminals.find((t) => t.id === command.id);
+    trusted.approved = await confirm(
+      `Has ${left?.name ?? "the tool"} ended?`,
+      "Topsl stopped while it was open, so Topsl keeps other writers out of the folder it worked in. Topsl checks that the recorded process is gone, then frees the folder. It does not check what the tool changed.",
+      "It has ended",
+    );
+    if (!trusted.approved) return null;
   }
   if (command.type === "trust-installation") {
     const i = state.installations.find((i) => i.id === command.id);
@@ -780,6 +949,25 @@ async function dispatch(command: Command): Promise<any> {
         "Accept this reviewed candidate?",
         `${review.objective}\n\nCandidate: ${review.targetRevision}\n${review.detail}\n\n${changedFilesText(review.files)}\n\nReview group: ${JSON.stringify(review.review)}\n${review.checks?.length ? `Required checks on this exact candidate: ${JSON.stringify(review.checks.map((check: any) => ({ definition: check.definition, label: check.label, result: check.result, targetRevision: check.targetRevision })))}` : "This goal has no required checks; acceptance rests on the review group's evidence only."}\n\nAcceptance records your decision for this exact candidate. It does not write the project folder, deploy or commit; applying the candidate to the folder is a separate step with its own confirmation. Any change to the goal, review, checks or candidate invalidates this confirmation.`,
         "Accept candidate",
+      ))
+    )
+      return null;
+    trusted.digest = review.digest;
+  }
+  if (command.type === "goal-commit") {
+    // The service refuses here, before any dialog, when Git or the applied
+    // files are not ready; it checks the same digest again before committing.
+    const review: any = await request({
+      kind: "review",
+      recordKind: "goal-commit",
+      recordId: commitReviewId(command.goalId, command.message),
+    });
+    if (
+      !(await confirm(
+        "Commit these files?",
+        commitConfirmationText(review),
+        "Commit",
+        "warning",
       ))
     )
       return null;
@@ -1095,7 +1283,12 @@ async function dispatch(command: Command): Promise<any> {
   const result = await request(
     { kind: "command", command, trusted },
     // Qualification runs bounded live turns: 4 × 3 minutes plus connection setup.
-    command.type === "runtime-qualify" ? 20 * 60_000 : undefined,
+    // A commit waits for the repository's hooks, up to two minutes of them.
+    command.type === "runtime-qualify"
+      ? 20 * 60_000
+      : command.type === "goal-commit"
+        ? 5 * 60_000
+        : undefined,
   );
   if (command.type === "project-copy-path" && result?.copyProjectPath) {
     clipboard.writeText(result.copyProjectPath);
@@ -1218,6 +1411,8 @@ app.whenReady().then(async () => {
   void unlock().catch(() => {});
 });
 app.on("window-all-closed", () => app.quit());
+// Clears the badge and releases the keep-awake hold however Topsl ends.
+app.on("will-quit", () => attention?.dispose());
 app.on("before-quit", (event) => {
   if (quitting) return;
   if (worker) {

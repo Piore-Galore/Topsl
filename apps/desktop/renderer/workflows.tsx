@@ -25,7 +25,7 @@ import { WorkflowEvidence } from "./components/workflow-evidence";
 import { AssistedHandoff } from "./components/assisted-handoff";
 import { SpecificationDraft } from "./components/specification-draft";
 import { WorkflowDispatch } from "./components/workflow-dispatch";
-import { ApprovalCard } from "./components/approval-card";
+import { ApprovalQueue } from "./components/approval-card";
 import type { CheckPlan } from "../../../packages/workflows/verification";
 type Item = BuilderReviewerState & {
   revision: number;
@@ -238,21 +238,18 @@ export function Workflows({
                 </details>
               )}
               <p>{workflow.detail}</p>
-              {workflow.approvals.map((approval) => (
-                <ApprovalCard
-                  key={approval.id}
-                  approval={approval}
-                  decide={(allow) =>
-                    run(workflow.id, () =>
-                      window.topsl.command({
-                        type: "approval-decide",
-                        id: approval.id,
-                        allow,
-                      }),
-                    )
-                  }
-                />
-              ))}
+              <ApprovalQueue
+                approvals={workflow.approvals}
+                decide={(id, allow) =>
+                  run(workflow.id, () =>
+                    window.topsl.command({
+                      type: "approval-decide",
+                      id,
+                      allow,
+                    }),
+                  )
+                }
+              />
               <ClaudeStepPanel
                 projectId={projectId}
                 workflow={workflow}

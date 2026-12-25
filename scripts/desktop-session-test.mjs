@@ -136,10 +136,21 @@ const launch = async () => {
   if (packaged) {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
     const page = await app.firstWindow();
-    await page
-      .getByRole("textbox", { name: "Vault passphrase" })
-      .fill(passphrase);
-    await page.getByRole("button", { name: "Unlock / create vault" }).click();
+    // A new profile creates its vault with a repeated passphrase; an
+    // existing passphrase vault is unlocked with one field.
+    const created = page.getByRole("textbox", { name: "New passphrase" });
+    const existing = page.getByRole("textbox", { name: "Vault passphrase" });
+    await expect(created.or(existing)).toBeVisible();
+    if (await created.isVisible()) {
+      await created.fill(passphrase);
+      await page
+        .getByRole("textbox", { name: "Repeat the passphrase" })
+        .fill(passphrase);
+      await page.getByRole("button", { name: "Create vault" }).click();
+    } else {
+      await existing.fill(passphrase);
+      await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    }
   }
   return app;
 };
@@ -386,6 +397,40 @@ try {
   await expect(reply).toContainText("fixture-opus");
   await expect(reply).toContainText("fixture-astra");
   expect((await goalsQuery()).goals).toEqual([]);
+  // Copy and Quote act on the reply. The window denies the asynchronous
+  // clipboard, so Copy takes its fallback path; only a real click shows that
+  // it works. The clipboard is the computer's own: its text is put back, and
+  // the step is skipped while it holds anything but plain text.
+  const message = thread.getByRole("textbox", { name: "Message" });
+  const held = await app.evaluate(async ({ clipboard }) => {
+    const items = await clipboard.read();
+    const types = items.flatMap((item) => [...item.types]);
+    return types.every((type) => type === "text/plain")
+      ? { text: types.length ? await clipboard.readText() : "" }
+      : null;
+  });
+  if (held)
+    try {
+      await reply
+        .getByRole("button", { name: "Copy message", exact: true })
+        .click();
+      await expect(
+        reply.getByRole("button", { name: "Copied", exact: true }),
+      ).toBeVisible();
+      expect(
+        await app.evaluate(({ clipboard }) => clipboard.readText()),
+      ).toContain("The coordinators agree");
+    } finally {
+      await app.evaluate(
+        ({ clipboard }, text) => clipboard.writeText(text),
+        held.text,
+      );
+    }
+  else console.log("Copy was skipped: the clipboard holds more than text.");
+  await reply.getByRole("button", { name: "Quote", exact: true }).click();
+  await expect(message).toHaveValue(/^> .*The coordinators agree/);
+  await expect(message).toBeFocused();
+  await message.fill("");
   // A discussion-only session is listed in navigation.
   await expect(
     page

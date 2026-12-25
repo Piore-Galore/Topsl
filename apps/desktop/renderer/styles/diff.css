@@ -1,0 +1,199 @@
+/* Line diffs of a goal's or loop's changes (components/diff-view.tsx).
+   Colours come from the theme variables; added and removed lines also carry
+   a + or - sign, so colour is never the only cue. */
+.diff-files {
+  list-style: none;
+  margin: 4px 0 10px;
+  padding: 0;
+}
+.diff-file {
+  border-top: 1px solid var(--line);
+}
+.diff-file:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.diff-files .diff-file-toggle {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.diff-files .diff-file-toggle:hover {
+  background: var(--accent-soft);
+}
+.diff-file-toggle code {
+  overflow-wrap: anywhere;
+}
+.diff-chevron {
+  color: var(--muted);
+}
+.diff-counts {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.diff-added {
+  color: var(--good-ink);
+}
+.diff-removed {
+  color: var(--danger);
+}
+.diff-body {
+  padding: 2px 0 10px;
+}
+.diff-summary,
+.diff-omitted {
+  margin: 4px;
+}
+.diff-scroll {
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+}
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.diff-table td,
+.diff-table th {
+  padding: 0 6px;
+  border: 0;
+  vertical-align: top;
+}
+.diff-hunk th {
+  padding: 2px 6px;
+  background: var(--nav);
+  color: var(--muted);
+  font-weight: normal;
+  text-align: left;
+}
+.diff-number {
+  width: 1%;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.diff-sign {
+  width: 1%;
+  font-weight: 700;
+  user-select: none;
+}
+.diff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.diff-row.add {
+  background: var(--good-soft);
+}
+.diff-row.add .diff-sign {
+  color: var(--good-ink);
+}
+.diff-row.remove {
+  background: var(--warm-soft);
+}
+.diff-row.remove .diff-sign {
+  color: var(--danger);
+}
+.diff-note-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+/* Kept in the layout and focusable; shown on the row's hover or focus. */
+.diff-table .diff-add-note {
+  opacity: 0;
+  font-family: inherit;
+  font-size: 11px;
+}
+.diff-row:hover .diff-add-note,
+.diff-table .diff-add-note:focus-visible {
+  opacity: 1;
+}
+.diff-note-row td {
+  padding: 6px 10px 8px 24px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+.diff-note {
+  margin: 0 0 6px;
+  padding-left: 8px;
+  border-left: 3px solid var(--warm-line);
+}
+.diff-note p {
+  margin: 0;
+}
+.diff-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-note-where {
+  overflow-wrap: anywhere;
+}
+.diff-note-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+.diff-note-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+.diff-notes h4 {
+  margin: 10px 0 4px;
+}
+.diff-notes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.commit-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+.commit-form pre,
+.commit-output {
+  max-height: 14em;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.commit-form dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 6px 0;
+}
+.commit-form dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

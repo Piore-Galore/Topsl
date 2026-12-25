@@ -6,6 +6,7 @@ import type {
   ExecutionAttempt,
   Task,
   Workspace,
+  WorkspaceLease,
 } from "../domain/workflow";
 import { CoordinationRepository } from "../persistence/repositories/coordination";
 import { Store } from "../persistence/store";
@@ -149,17 +150,7 @@ export class Coordinator {
         "workspace",
         attempt.workspaceId,
       );
-      // Legacy migrations deliberately do not synthesize a lease. Their unresolved
-      // attempts still block aliases by the recorded canonical root.
-      const uncertain = this.store.db
-        .prepare(
-          `SELECT a.id FROM documents a JOIN documents w ON w.kind='workspace' AND w.id=json_extract(a.body,'$.workspaceId') WHERE a.kind='attempt' AND json_extract(a.body,'$.state')='uncertain' AND (json_extract(w.body,'$.filesystemIdentity')=? OR json_extract(w.body,'$.canonicalRoot')=?) LIMIT 1`,
-        )
-        .get(workspace.filesystemIdentity, workspace.canonicalRoot);
-      if (uncertain)
-        throw new Error(
-          "Workspace has an uncertain execution. Reconcile before starting another writer.",
-        );
+      this.assertNoUncertainExecution(workspace);
       this.concurrency.acquire(attempt);
       const lease = this.ownership.acquire(workspace, attempt.id);
       if (legacyRunId && attempt.legacyRunId !== legacyRunId) {
@@ -172,6 +163,40 @@ export class Coordinator {
         "starting",
         { leaseGeneration: lease.generation },
       );
+    });
+  }
+  private assertNoUncertainExecution(
+    workspace: Pick<Workspace, "filesystemIdentity" | "canonicalRoot">,
+  ): void {
+    // Legacy migrations deliberately do not synthesize a lease. Their unresolved
+    // attempts still block aliases by the recorded canonical root.
+    const uncertain = this.store.db
+      .prepare(
+        `SELECT a.id FROM documents a JOIN documents w ON w.kind='workspace' AND w.id=json_extract(a.body,'$.workspaceId') WHERE a.kind='attempt' AND json_extract(a.body,'$.state')='uncertain' AND (json_extract(w.body,'$.filesystemIdentity')=? OR json_extract(w.body,'$.canonicalRoot')=?) LIMIT 1`,
+      )
+      .get(workspace.filesystemIdentity, workspace.canonicalRoot);
+    if (uncertain)
+      throw new Error(
+        "Workspace has an uncertain execution. Reconcile before starting another writer.",
+      );
+  }
+  /**
+   * The writer lease of another agent tool's terminal
+   * (packages/runtime/agent-tools.ts). A tool is no provider's turn, so there
+   * is no attempt and no turn capacity; the lease names the tool's opening.
+   */
+  leaseForTool(
+    project: Project,
+    openingId: string,
+    /** The tool's own copy of the project, instead of its folder. */
+    copy?: { id: string; root: string; filesystemIdentity: string | null },
+  ): WorkspaceLease {
+    return this.store.transaction(() => {
+      const workspace = copy
+        ? { ...copy, projectId: project.id, canonicalRoot: copy.root }
+        : this.repository.ensureWorkspace(project);
+      this.assertNoUncertainExecution(workspace);
+      return this.ownership.acquire(workspace, openingId);
     });
   }
   attemptForRun(runId: string): ExecutionAttempt | undefined {

@@ -2,7 +2,7 @@ import { _electron as electron, expect } from "@playwright/test";
 import { mkdtemp, mkdir, writeFile, chmod, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { navigate, selectProject } from "./desktop-navigation.mjs";
+import { navigate, openThread, selectProject } from "./desktop-navigation.mjs";
 
 const profile = await mkdtemp(path.join(os.tmpdir(), "topsl-test-atlas-"));
 const folder = path.join(profile, "Atlas 项目");
@@ -129,15 +129,31 @@ try {
   }
   // A session: transcript, composer and a detail pane, docked at 1200px and
   // wider and over the transcript below. This journey qualifies no
-  // coordinator, so the session reports that no coordinator can answer.
+  // coordinator, so New session keeps the message and says why it cannot
+  // start. The session itself is made by command, as one whose coordinator
+  // was lost later would be, and reports that no coordinator can answer.
+  const question = "Chart the harbor before the tide turns.";
   await navigate(page, "New session");
   const home = page.getByRole("region", { name: "New session" });
-  await home
-    .getByRole("textbox", { name: "Message" })
-    .fill("Chart the harbor before the tide turns.");
-  await home
-    .getByRole("button", { name: "Start session", exact: true })
-    .click();
+  await home.getByRole("textbox", { name: "Message" }).fill(question);
+  await expect(home).toContainText("No provider can coordinate yet.");
+  await expect(
+    home.getByRole("button", { name: "Start session", exact: true }),
+  ).toBeDisabled();
+  await expect(home.getByRole("textbox", { name: "Message" })).toHaveValue(
+    question,
+  );
+  await page.evaluate(async (text) => {
+    const state = await window.topsl.command({ type: "state" });
+    await window.topsl.command({
+      type: "session-create",
+      projectId: state.projects[0].id,
+      text,
+      commandId: crypto.randomUUID(),
+    });
+  }, question);
+  await home.getByRole("textbox", { name: "Message" }).fill("");
+  await openThread(page, "Atlas 项目", question);
   const thread = page.getByRole("region", { name: "Session", exact: true });
   const transcript = thread.getByRole("list", { name: "Conversation" });
   await expect(

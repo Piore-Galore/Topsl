@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PagePurpose } from "../components/page-purpose";
 import type { ThreadSummary } from "../../../../packages/domain/threads";
 import { label, stateTone } from "../coordinator/shared";
 
@@ -99,6 +100,7 @@ export function AllSessions({
       <div className="page-heading">
         <div>
           <h1>All sessions</h1>
+          <PagePurpose view="all-sessions" />
           {projectName && <p className="muted">{projectName}</p>}
         </div>
         <button type="button" className="primary" onClick={onNew}>

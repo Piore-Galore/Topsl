@@ -12,6 +12,15 @@ export class DraftStore {
   set(key: string, value: string) {
     if (value) this.drafts.set(key, value);
     else this.drafts.delete(key);
+    for (const listener of this.listeners) listener(key);
+  }
+  private listeners = new Set<(key: string) => void>();
+  /** Tells a composer when another part of the window changed its draft. */
+  subscribe(listener: (key: string) => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 }
 
@@ -20,7 +29,12 @@ export const drafts = new DraftStore();
 
 export function useDraft(key: string): [string, (value: string) => void] {
   const [value, setValue] = useState(() => drafts.get(key));
-  useEffect(() => setValue(drafts.get(key)), [key]);
+  useEffect(() => {
+    setValue(drafts.get(key));
+    return drafts.subscribe((changed) => {
+      if (changed === key) setValue(drafts.get(key));
+    });
+  }, [key]);
   return [
     value,
     (next: string) => {

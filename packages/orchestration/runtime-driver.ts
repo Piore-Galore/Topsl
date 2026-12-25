@@ -1827,7 +1827,7 @@ function nativeWait(view: NativeAttemptView): AttemptObservation["wait"] {
     return {
       kind: "no-progress",
       quotaOwner: null,
-      detail: `Paused for no progress: ${view.stateDetail ?? "it repeated a failing operation."} It waits for the owner under Native tasks instead of restarting.`,
+      detail: `Paused for no progress: ${view.stateDetail ?? "it repeated a failing operation."} It waits for the owner under Topsl agent tasks instead of restarting.`,
     };
   return {
     kind: "paused",

@@ -85,10 +85,38 @@ const viewLabels: Record<string, string> = {
   "all-sessions": "All sessions",
   "project-settings": "Project settings",
   advanced: "Advanced workflows",
-  native: "Native tasks",
+  // "Native" also names the providers' own CLIs, so this page says whose
+  // agent it is. The stored value stays "native".
+  native: "Topsl agent tasks",
   connections: "Connections",
 };
 
 export const viewLabel = (value: string) =>
   viewLabels[value] ??
   value.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
+
+/**
+ * What each project destination and global page is for, in one line under
+ * its heading. Keyed by the stored view or page value.
+ */
+const viewPurposes: Record<string, string> = {
+  coordinator:
+    "Describe the work, and Topsl coordinates Codex or Claude Code to do it and report back.",
+  "all-sessions": "Every Topsl session in this project.",
+  "project-settings":
+    "This project's folder, defaults for new sessions, limits and controls.",
+  sessions:
+    "Codex, Claude Code and other agent tools as they are, without Topsl coordinating them.",
+  native:
+    "Topsl's own agent works on a private copy of this project through a connection you choose.",
+  advanced:
+    "Builder–reviewer workflows you set up step by step, with their changes, activity and context.",
+  projects: "The folders Topsl works in. Add one, trust it, then open it.",
+  providers:
+    "Codex and Claude Code on this computer, to trust, connect and update, and other agent tools to open.",
+  connections: "Model accounts and services for Topsl's own agent.",
+  settings: "Choices that apply to every project.",
+};
+
+/** Empty for a value with no page of its own. */
+export const viewPurpose = (value: string) => viewPurposes[value] ?? "";

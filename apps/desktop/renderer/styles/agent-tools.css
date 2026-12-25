@@ -1,0 +1,122 @@
+/* Other agent tools: Provider tools' launcher and Providers' list. */
+.agent-tool-launcher {
+  margin: 12px 0;
+}
+.agent-tool-launcher > p {
+  margin: 8px 0 0;
+  max-width: 760px;
+}
+.agent-tools {
+  margin: 28px 0;
+}
+.agent-tools > p {
+  max-width: 760px;
+}
+.agent-tool-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+}
+.agent-tool-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+.agent-tool-list li + li {
+  border-top: 1px solid var(--line);
+}
+.agent-tool-list li > div {
+  min-width: 0;
+}
+.agent-tool-list .path {
+  display: block;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.agent-tool-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.agent-tool-choices label {
+  font-size: 12px;
+}
+.agent-tool-choices select {
+  display: block;
+  max-width: 100%;
+}
+.agent-tool-copies {
+  margin-top: 12px;
+}
+.agent-tool-copies > summary {
+  cursor: pointer;
+}
+.agent-tool-copies > p {
+  margin: 8px 0 0;
+}
+.agent-tool-prompt {
+  display: block;
+  margin-top: 12px;
+  max-width: 760px;
+}
+.agent-tool-prompt textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.agent-tool-defaults {
+  margin: 16px 0;
+  padding: 12px 16px;
+  max-width: 760px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.agent-tool-defaults > div {
+  margin-top: 8px;
+}
+.agent-tool-defaults .checkbox + p {
+  margin: 2px 0 0 24px;
+}
+.agent-tool-status > p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.agent-tool-status > p:empty {
+  display: none;
+}
+.agent-tool-unsent {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.agent-tool-unsent > p {
+  margin: 0;
+}
+.agent-tool-unsent pre {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.agent-tool-usage {
+  margin-top: 16px;
+}
+.agent-tool-usage > button + p {
+  margin-top: 8px;
+}
+.agent-tool-usage table {
+  margin-top: 8px;
+}
+.agent-tool-usage caption {
+  text-align: left;
+}
+.agent-tool-usage :is(th, td) {
+  padding: 4px 16px 4px 0;
+  text-align: left;
+}

@@ -243,6 +243,103 @@ export function allowanceWindows(snapshot: AllowanceSnapshot, nowMs: number) {
   }));
 }
 
+/** From this reported used share, the sidebar's usage chip warns. */
+export const ALLOWANCE_WARN_PERCENT = 80;
+
+/**
+ * One provider's fullest current window, for the sidebar's usage chip.
+ * `unknown` means the provider reported windows, but none is current.
+ */
+export interface TightestWindow {
+  provider: Provider;
+  state: "limit" | "warning" | "ok" | "unknown";
+  /** The fullest fresh window's reported used share; null when none is fresh. */
+  usedPercent: number | null;
+  /** That window's name, such as "Weekly window". */
+  label: string | null;
+  resetsAt: string | null;
+  resetDescription: string | null;
+}
+
+const tightestRank = { limit: 0, warning: 1, ok: 2, unknown: 3 } as const;
+
+/**
+ * The fullest fresh window of each provider that has reported any, tightest
+ * first. A stale window, or one that reset since it was observed, never
+ * counts and never warns; a provider with only such windows is `unknown`.
+ * "Limit" is the runtime's own report on a bucket that is still current.
+ * Windows are compared by reported share only: Claude's reset labels are
+ * verbatim text, not times.
+ */
+export function tightestWindow(
+  snapshots: AllowanceSnapshot[],
+  nowMs: number,
+): TightestWindow[] {
+  const providers = [
+    ...new Set(snapshots.map((snapshot) => snapshot.provider)),
+  ];
+  return providers
+    .flatMap((provider): TightestWindow[] => {
+      const buckets = snapshots
+        .filter((snapshot) => snapshot.provider === provider)
+        .flatMap((snapshot) => allowanceWindows(snapshot, nowMs));
+      const windows = buckets.flatMap((entry) => entry.windows);
+      if (!windows.length) return [];
+      const fresh = windows
+        .filter((window) => window.freshness === "fresh")
+        .sort((a, b) => b.usedPercent - a.usedPercent);
+      const top = fresh[0];
+      if (!top)
+        return [
+          {
+            provider,
+            state: "unknown",
+            usedPercent: null,
+            label: null,
+            resetsAt: null,
+            resetDescription: null,
+          },
+        ];
+      const limit = buckets.some(
+        (entry) =>
+          entry.bucket.limitReached &&
+          entry.windows.some((window) => window.freshness === "fresh"),
+      );
+      return [
+        {
+          provider,
+          state: limit
+            ? "limit"
+            : top.usedPercent >= ALLOWANCE_WARN_PERCENT
+              ? "warning"
+              : "ok",
+          usedPercent: top.usedPercent,
+          label: top.label,
+          resetsAt: top.resetsAt,
+          resetDescription: top.resetDescription,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        tightestRank[a.state] - tightestRank[b.state] ||
+        (b.usedPercent ?? 0) - (a.usedPercent ?? 0),
+    );
+}
+
+const allowanceProviderNames: Record<Provider, string> = {
+  codex: "Codex",
+  claude: "Claude",
+};
+
+/** The chip's words for one provider: "Codex 82% used", "Codex limit reached" or "Codex usage unknown". */
+export function tightestWindowText(window: TightestWindow): string {
+  const name = allowanceProviderNames[window.provider];
+  if (window.state === "limit") return `${name} limit reached`;
+  if (window.usedPercent == null) return `${name} usage unknown`;
+  return `${name} ${Math.round(window.usedPercent)}% used`;
+}
+
 /** An owner-set token budget for one provider, counted against the usage Topsl observed. */
 export type BudgetPeriod = "day" | "week" | "month";
 export const budgetPeriods = ["day", "week", "month"] as const;

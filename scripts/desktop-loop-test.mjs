@@ -522,7 +522,10 @@ try {
   await checkpoint
     .locator("summary", { hasText: "Accumulated changes" })
     .click();
-  await expect(checkpoint).toContainText("modified: file.ts");
+  // Each changed file is a button that opens its line diff.
+  await expect(
+    checkpoint.getByRole("button", { name: /file\.ts/ }),
+  ).toContainText("modified");
   await holdRefreshes(app, false);
   await checkpoint
     .getByRole("button", { name: "Publish to folder…", exact: true })

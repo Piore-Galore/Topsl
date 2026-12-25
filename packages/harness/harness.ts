@@ -418,7 +418,7 @@ export class NativeHarness {
     if (!project) throw new Error("The project does not exist.");
     if (!project.trusted)
       throw new Error(
-        "Trust the project folder before starting a native task.",
+        "Trust the project folder before starting a Topsl agent task.",
       );
     if (project.availability && project.availability !== "available")
       throw new Error(
@@ -444,7 +444,7 @@ export class NativeHarness {
     // without Git has no implied file selection.
     if (!existsSync(path.join(project.realPath, ".git")))
       throw new Error(
-        "Native tasks need a Git project folder: Topsl copies its tracked files as the task's starting point.",
+        "Topsl agent tasks need a Git project folder: Topsl copies its tracked files as the task's starting point.",
       );
     const baseline = await captureCandidate(this.store, {
       root: project.realPath,

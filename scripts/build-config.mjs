@@ -23,6 +23,9 @@ export function nodeBuildOptions(entry, outfile, { debug = false } = {}) {
     // `npm run debug` inlines source maps, so no separate .map file is left
     // in dist/ for a later package to pick up.
     sourcemap: debug ? "inline" : false,
+    // Its default entry loads its own files in a way a bundler cannot follow,
+    // so the service would stop at its start.
+    alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
     external: [
       "electron",
       "better-sqlite3-multiple-ciphers",

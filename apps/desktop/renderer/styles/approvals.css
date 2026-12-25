@@ -1,0 +1,14 @@
+/* Approval requests waiting in one place (components/approval-card.tsx). */
+/* The wrapper adds no box, so cards keep their place in the page's layout. */
+.approval-queue {
+  display: contents;
+}
+.approval:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.approval-position {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}

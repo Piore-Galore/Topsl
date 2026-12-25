@@ -15,17 +15,28 @@ import type { Command } from "../../../packages/domain/commands";
 import "./style.css";
 import { Projects } from "./projects";
 import { Coordination } from "./coordination";
-import {
-  ActionButton,
-  ActionContext,
-  actionOpener,
-} from "./components/action-button";
+import { ActionButton, ActionContext } from "./components/action-button";
 import { Transcript } from "./components/transcript";
-import { ApprovalCard } from "./components/approval-card";
+import { ApprovalQueue } from "./components/approval-card";
+import { AgentToolLauncher, openAgentTool } from "./components/agent-tools";
 import {
-  recordTerminalOutput,
-  TerminalPanel,
-} from "./components/terminal-panel";
+  agentToolTerminalLabel,
+  type AgentToolTerminal,
+} from "../../../packages/domain/agent-tools";
+import { LockScreen } from "./components/lock-screen";
+import { recordTerminalOutput } from "./components/terminal-panel";
+import {
+  PaneArea,
+  type PaneChoice,
+  type PaneControls,
+} from "./components/pane-area";
+import { usePanes } from "./state/panes";
+import {
+  changesTab,
+  openTab,
+  terminalTab,
+  type PaneTabId,
+} from "../../../packages/domain/pane-layout";
 import {
   findTerminalMode,
   startingTerminalMode,
@@ -67,42 +78,25 @@ import {
   type ProjectView,
 } from "../../../packages/domain/navigation";
 import "./atlas.css";
+import { Modal } from "./components/modal";
+import {
+  CommandPalette,
+  type PaletteAction,
+  type PaletteView,
+} from "./components/command-palette";
+import { StatusRegion } from "./components/status-region";
+import {
+  isMacPlatform,
+  matchShortcut,
+  type ShortcutId,
+} from "../../../packages/domain/shortcuts";
+import {
+  adjacentThread,
+  openThreadTarget,
+  sidebarOrder,
+} from "../../../packages/domain/palette";
 
 type Page = GlobalPage | "project";
-function Modal({
-  title,
-  children,
-  close,
-}: {
-  title: string;
-  children: React.ReactNode;
-  close: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    // The opener; a button disabled while its command ran has lost focus.
-    const trigger =
-      document.activeElement && document.activeElement !== document.body
-        ? document.activeElement
-        : actionOpener();
-    ref.current?.showModal();
-    return () => {
-      if (trigger instanceof HTMLElement && trigger.isConnected)
-        trigger.focus();
-    };
-  }, []);
-  return (
-    <dialog ref={ref} aria-label={title} onCancel={close}>
-      <div className="modal-heading">
-        <h2>{title}</h2>
-        <ActionButton aria-label="Close dialog" onClick={close}>
-          ×
-        </ActionButton>
-      </div>
-      {children}
-    </dialog>
-  );
-}
 /** Says what the handoff limits left out of a snapshot, before its text. */
 function HandoffOmissions({ snapshot }: { snapshot: ContextSnapshot }) {
   const omissions = snapshot.omissions;
@@ -228,11 +222,19 @@ function App() {
   } | null>(null);
   const [configPlan, setConfigPlan] = useState<ConfigurationPlan | null>(null);
   const [palette, setPalette] = useState(false);
+  const [paletteView, setPaletteView] = useState<PaletteView>("search");
+  /** This render's shell, for listeners that outlive the render that made them. */
+  const shell = useRef<{
+    shortcut: (id: ShortcutId) => void;
+    openTarget: (data: unknown) => void;
+    paletteOpen: boolean;
+    mac: boolean;
+  } | null>(null);
   const [detail, setDetail] = useState<{ title: string; text: string } | null>(
     null,
   );
-  const [passphrase, setPassphrase] = useState("");
-  const [terminalId, setTerminalId] = useState("");
+  const panes = usePanes(state, projectId);
+  const paneControls = useRef<PaneControls>(null);
   /** A mode picked for the next terminal; otherwise auto-accept's or the project's remembered one. */
   const [terminalModeChoice, setTerminalModeChoice] =
     useState<TerminalModeId | null>(null);
@@ -332,22 +334,43 @@ function App() {
       if (event.type === "error") setNotice(event.data);
       if (event.type === "terminal")
         recordTerminalOutput(event.data.id, event.data.data);
+      // The main process asks for a session, such as from a notification.
+      if (event.type === "open-thread") shell.current?.openTarget(event.data);
     });
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setNavOpen(false);
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        setPalette((p) => !p);
-      }
+    };
+    // Capturing, so a shortcut is taken before a focused terminal sees it.
+    const onShortcut = (e: KeyboardEvent) => {
+      const current = shell.current;
+      if (!current) return;
+      const focused = document.activeElement;
+      const id = matchShortcut(e, {
+        mac: current.mac,
+        terminalFocused:
+          focused instanceof Element && !!focused.closest(".xterm"),
+        dialogOpen: !!document.querySelector("dialog[open]"),
+        paletteOpen: current.paletteOpen,
+      });
+      if (!id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      current.shortcut(id);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onShortcut, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onShortcut, true);
+    };
   }, []);
   useEffect(() => {
     if (!state) return;
     document.documentElement.dataset.theme = state.theme;
+    document.documentElement.dataset.terminalGpu =
+      state.terminalGpu === false ? "off" : "on";
     if (
       navigationReady &&
       projectId &&
@@ -365,7 +388,7 @@ function App() {
     setPage("project");
     setNavOpen(false);
   }
-  /** Switches the selected project, leaving its terminal and chat behind. */
+  /** Switches the selected project, leaving its chat behind. */
   function switchProject(id: string) {
     projectTicket.current++;
     // The ref, not this render's value: a callback kept by an earlier render
@@ -375,7 +398,6 @@ function App() {
     setThreadId(null);
     setConversationId("");
     setAttachedSnapshot(null);
-    setTerminalId("");
   }
   /**
    * Opens a project where the owner left it: its last viewed session, else
@@ -413,6 +435,90 @@ function App() {
   const threadIndex = useThreadIndex(
     state?.locked ? [] : (state?.projects.map((p) => p.id) ?? []),
   );
+  const mac = isMacPlatform(state?.platform ?? navigator.platform);
+  /** Opens the palette at its search, or at the shortcut list. */
+  function showPalette(view: PaletteView) {
+    setPaletteView(view);
+    setPalette(true);
+    setNavOpen(false);
+  }
+  function focusComposer() {
+    const box = [
+      ...document.querySelectorAll<HTMLTextAreaElement>(
+        'textarea[aria-label="Message"]',
+      ),
+    ].find((node) => node.offsetParent !== null && !node.disabled);
+    box?.focus();
+    return !!box;
+  }
+  function runShortcut(id: ShortcutId) {
+    // Nothing is reachable while the vault is locked.
+    if (!state || state.locked) return;
+    if (id === "palette") {
+      if (palette) setPalette(false);
+      else showPalette("search");
+    } else if (id === "shortcut-list") showPalette("shortcuts");
+    else if (id === "new-session") {
+      if (projectId) openThread(null);
+    } else if (id === "focus-composer") {
+      // From another page, the message box is on the project's session page.
+      if (!focusComposer() && projectId) {
+        openProjectView("coordinator");
+        setTimeout(focusComposer, 50);
+      }
+    } else if (id === "settings") {
+      setPage("settings");
+      setNavOpen(false);
+    } else if (id === "previous-session" || id === "next-session") {
+      const target = adjacentThread(
+        sidebarOrder(state.projects, threadIndex),
+        page === "project" && projectView === "coordinator" && projectId
+          ? { projectId, threadId }
+          : null,
+        id === "next-session" ? 1 : -1,
+      );
+      if (target) openThread(target.threadId, target.projectId);
+    } else if (id === "previous-tab") paneControls.current?.stepTab(-1);
+    else if (id === "next-tab") paneControls.current?.stepTab(1);
+    else if (id === "next-pane") paneControls.current?.stepPane();
+    else {
+      // The pane toggles of the session on screen, in their own order.
+      const group = [
+        ...document.querySelectorAll<HTMLElement>(".pane-toggles"),
+      ].find((node) => node.offsetParent !== null);
+      group
+        ?.querySelectorAll<HTMLButtonElement>("button")
+        [Number(id.slice(-1)) - 1]?.click();
+    }
+  }
+  /** An `open-thread` request that arrived before navigation was restored. */
+  const requestedTarget = useRef<unknown>(null);
+  function openTarget(data: unknown) {
+    if (!state || state.locked || !navigationReady) {
+      requestedTarget.current = data;
+      return;
+    }
+    const target = openThreadTarget(
+      data,
+      state.projects.map((p) => p.id),
+    );
+    if (!target) return;
+    setPalette(false);
+    if (target.threadId) openThread(target.threadId, target.projectId);
+    else openProject(target.projectId);
+  }
+  shell.current = {
+    shortcut: runShortcut,
+    openTarget,
+    paletteOpen: palette,
+    mac,
+  };
+  useEffect(() => {
+    if (!navigationReady || requestedTarget.current == null) return;
+    const data = requestedTarget.current;
+    requestedTarget.current = null;
+    shell.current?.openTarget(data);
+  }, [navigationReady]);
   const firstChats: any[] =
     scopedData?.conversations ??
     state?.conversations.filter((c) => c.projectId === projectId) ??
@@ -437,11 +543,6 @@ function App() {
     (installation && state
       ? startingTerminalMode(state, projectId, terminalProvider(installation))
       : "provider-default");
-  /** The permission mode Topsl asked for when it opened a terminal, if any. */
-  const openedMode = (runtimeId: string, mode: string | null | undefined) => {
-    const runtime = state?.installations.find((i) => i.id === runtimeId);
-    return runtime && findTerminalMode(terminalProvider(runtime), mode);
-  };
   /** A run's requested terminal mode or chat preset, and any auto-accept it
    * ran under, as it reads after the run's model. */
   const requestedMode = (run: Run) => {
@@ -476,11 +577,15 @@ function App() {
       selectedPreset,
       presetBlocks.get("edit-never"),
     );
-  /** An open terminal's mode, as it reads on the button that shows it. */
-  const openedLabel = (terminal: AppState["terminals"][number]) => {
-    const mode = openedMode(terminal.installationId, terminal.permissionMode);
-    return mode ? ` · ${mode.label}` : "";
-  };
+  /** The tab to scroll to once it is on the page. */
+  const revealed = useRef("");
+  useEffect(() => {
+    if (!revealed.current || projectView !== "sessions") return;
+    const area = document.querySelector(".provider-tools .pane-space");
+    if (!area) return;
+    revealed.current = "";
+    area.scrollIntoView({ block: "nearest" });
+  }, [panes.layout, projectView]);
   const runs = (scopedData?.runs ?? state?.runs ?? []).filter(
     (r: any) => r.conversationId === conversationId,
   );
@@ -522,7 +627,59 @@ function App() {
     });
     // The menu returns to the project's remembered mode, which is never a bypass mode.
     setTerminalModeChoice(null);
-    if (id) setTerminalId(id);
+    if (id) showTerminal(projectId, id);
+  }
+  /** Shows something in the project's panes, and scrolls to them. */
+  function showTab(target: string, tab: PaneTabId) {
+    revealed.current = tab;
+    panes.change(target, (layout) => openTab(layout, tab));
+  }
+  /** Shows a terminal that just opened, named before the next state arrives. */
+  function showTerminal(
+    target: string,
+    id: string,
+    tool: AgentToolTerminal | null = null,
+  ) {
+    panes.remember({ id, projectId: target }, tool);
+    showTab(target, terminalTab(id));
+  }
+  /** Opens another agent tool, then shows its terminal under Provider tools. */
+  async function openTool(target: string, toolId: string, place?: string) {
+    const terminal = await openAgentTool(act, target, toolId, place);
+    if (!terminal) return;
+    showTerminal(target, terminal.id, terminal);
+    if (selectedProject.current === target) openProjectView("sessions");
+  }
+  /** What a pane can open: each tool, and each provider's own terminal. */
+  function paneChoices(target: string): PaneChoice[] {
+    if (!state || !project?.trusted) return [];
+    return [
+      ...(state.agentTools?.tools ?? []).map((tool) => ({
+        id: `tool:${tool.id}`,
+        label: tool.name,
+        run: () => void openTool(target, tool.id),
+      })),
+      ...state.installations
+        .filter((i) => i.appId.endsWith("cli") && i.trusted)
+        .map((i) => ({
+          id: `native:${i.id}`,
+          label: `${terminalProvider(i) === "claude" ? "Claude Code" : "Codex"} terminal${i.version ? ` · ${i.version}` : ""}`,
+          run: () =>
+            void act({
+              type: "terminal-open",
+              projectId: target,
+              installationId: i.id,
+              login: false,
+              permissionMode: startingTerminalMode(
+                state,
+                target,
+                terminalProvider(i),
+              ),
+            }).then((id) => {
+              if (id) showTerminal(target, id);
+            }),
+        })),
+    ];
   }
   const openProviders = useCallback(() => {
     setNavOpen(false);
@@ -582,42 +739,97 @@ function App() {
     );
   if (state.locked)
     return (
-      <main className="lock-screen">
-        <Brand large />
-        <h1>Your work stays local.</h1>
-        <p>{state.lockReason}</p>
-        <p className="muted">
-          History and search use an encrypted database. A secure OS credential
-          store unlocks it when available, or you can use a passphrase.
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act({ type: "unlock", passphrase }).then((value) => {
-              if (value) {
-                setState(value);
-                setPassphrase("");
-              }
-            });
-          }}
-        >
-          <label>
-            Vault passphrase
-            <input
-              type="password"
-              minLength={12}
-              autoComplete="current-password"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              required
-              placeholder="At least 12 characters"
-            />
-          </label>
-          <ActionButton className="primary">Unlock / create vault</ActionButton>
-        </form>
-        {notice && <p role="alert">{notice}</p>}
-      </main>
+      <LockScreen
+        state={state}
+        error={notice}
+        unlock={async (request) => {
+          const value = await act({ type: "unlock", ...request });
+          if (value) setState(value);
+          return value;
+        }}
+      />
     );
+  const paletteActions: PaletteAction[] = [
+    ...(["projects", "providers", "connections", "settings"] as const).map(
+      (target): PaletteAction => ({
+        id: `action:page:${target}`,
+        label: viewLabel(target),
+        shortcut: target === "settings" ? "settings" : undefined,
+        run: () => {
+          setPage(target);
+          setNavOpen(false);
+        },
+      }),
+    ),
+    ...projectDestinations.map((view): PaletteAction => ({
+      id: `action:view:${view}`,
+      label: view === "coordinator" ? "New session" : viewLabel(view),
+      detail: project ? project.name : "Open a project first",
+      shortcut: view === "coordinator" ? "new-session" : undefined,
+      disabled: !projectId,
+      // Sessions open at the project's New session page.
+      run: () =>
+        view === "coordinator" ? openThread(null) : openProjectView(view),
+    })),
+    {
+      id: "action:add-project",
+      label: "Add project",
+      run: () => void addProject(),
+    },
+    {
+      id: "action:discover",
+      label: "Discover providers",
+      detail: state.testProfile ? "Off in a test profile" : undefined,
+      disabled: state.testProfile,
+      run: () => void act({ type: "discover" }),
+    },
+    ...(state.agentTools?.tools ?? []).map((tool): PaletteAction => ({
+      id: `action:tool:${tool.id}`,
+      label: `Open ${tool.name} in the project folder`,
+      detail: !project
+        ? "Open a project first"
+        : project.trusted
+          ? `${project.name} · outside Topsl's controls`
+          : "Trust this project's folder first",
+      disabled: !project?.trusted,
+      run: () => {
+        if (project) void openTool(project.id, tool.id, "project");
+      },
+    })),
+    ...(state.agentTools?.tools ?? []).map((tool): PaletteAction => ({
+      id: `action:tool-copy:${tool.id}`,
+      label: `Open ${tool.name} in its own copy`,
+      detail: !project
+        ? "Open a project first"
+        : project.trusted
+          ? `${project.name} · a new Git worktree`
+          : "Trust this project's folder first",
+      disabled: !project?.trusted,
+      run: () => {
+        if (project) void openTool(project.id, tool.id, "new-copy");
+      },
+    })),
+    {
+      id: "action:changes",
+      label: "Show changes in the project folder",
+      detail: project ? project.name : "Open a project first",
+      disabled: !project?.trusted,
+      run: () => {
+        openProjectView("sessions");
+        showTab(projectId, changesTab(null));
+      },
+    },
+    ...(page === "project" && projectView === "sessions" && project
+      ? (["right", "bottom"] as const).map((edge): PaletteAction => ({
+          id: `action:split:${edge}`,
+          label:
+            edge === "right"
+              ? "Split the pane to the right"
+              : "Split the pane downwards",
+          run: () => paneControls.current?.split(edge),
+        }))
+      : []),
+  ];
   return (
     <ActionContext.Provider
       value={{
@@ -641,7 +853,8 @@ function App() {
           openProject={openProject}
           selectView={selectView}
           addProject={addProject}
-          palette={() => setPalette(true)}
+          palette={() => showPalette("search")}
+          mac={mac}
           threads={threadIndex}
           threadId={threadId}
           openThread={openThread}
@@ -686,29 +899,19 @@ function App() {
               </ActionButton>
             </div>
           )}
+          <StatusRegion
+            errors={Object.entries(operationErrors).filter(
+              ([, message]) => message,
+            )}
+            pending={Object.keys(pending)
+              .filter((key) => pending[key])
+              .map((key): [string, string] => [
+                key,
+                pendingLabel(key.split(":")[0]),
+              ])}
+            dismiss={(key) => setOperationErrors((p) => ({ ...p, [key]: "" }))}
+          />
           <main className="content">
-            {Object.entries(operationErrors)
-              .filter(([, message]) => message)
-              .map(([key, message]) => (
-                <p key={key} role="alert">
-                  {message}{" "}
-                  <ActionButton
-                    aria-label={`Dismiss ${key} error`}
-                    onClick={() =>
-                      setOperationErrors((p) => ({ ...p, [key]: "" }))
-                    }
-                  >
-                    Dismiss
-                  </ActionButton>
-                </p>
-              ))}
-            {Object.entries(pending)
-              .filter(([, active]) => active)
-              .map(([key]) => (
-                <p key={key} role="status">
-                  {pendingLabel(key.split(":")[0])}…
-                </p>
-              ))}
             {page === "connections" && (
               <ConnectionsScreen
                 state={{ ...state, proxy: proxyView }}
@@ -731,9 +934,10 @@ function App() {
                 act={act}
                 addProject={addProject}
                 selectProject={openProject}
-                openTerminal={(id, terminal) => {
+                openProviders={openProviders}
+                openTerminal={(id, terminal, tool) => {
                   switchProject(id);
-                  setTerminalId(terminal);
+                  showTerminal(id, terminal, tool);
                   openProjectView("sessions");
                 }}
               />
@@ -854,6 +1058,24 @@ function App() {
                             value={terminalModeValue}
                           />
                         )}
+                        <AgentToolLauncher
+                          key={project.id}
+                          state={state}
+                          projectId={project.id}
+                          trusted={
+                            project.trusted &&
+                            (!project.availability ||
+                              project.availability === "available")
+                          }
+                          act={act}
+                          opened={(terminal) =>
+                            showTerminal(project.id, terminal.id, terminal)
+                          }
+                          changes={(copyId) =>
+                            showTab(project.id, changesTab(copyId))
+                          }
+                          openProviders={openProviders}
+                        />
                         <div className="chat-tabs">
                           <select
                             aria-label="Conversation"
@@ -923,43 +1145,28 @@ function App() {
                             </ActionButton>
                           )}
                         </div>
-                        {terminalId && (
-                          <TerminalPanel
-                            key={terminalId}
-                            id={terminalId}
-                            mode={(() => {
-                              const open = (
-                                scopedData?.terminals ?? state.terminals
-                              ).find((t: any) => t.id === terminalId);
-                              const mode =
-                                open &&
-                                openedMode(
-                                  open.installationId,
-                                  open.permissionMode,
-                                );
-                              return mode ? terminalModeText(mode) : null;
-                            })()}
-                            close={() => {
-                              void act({
-                                type: "terminal-close",
-                                id: terminalId,
-                              });
-                              setTerminalId("");
-                            }}
+                        {panes.layout && (
+                          <PaneArea
+                            key={`panes:${projectId}`}
+                            layout={panes.layout}
+                            change={(next) => panes.change(projectId, next)}
+                            terminals={panes.terminals}
+                            state={state}
+                            projectId={projectId}
+                            choices={paneChoices(projectId)}
+                            shown={
+                              page === "project" && projectView === "sessions"
+                            }
+                            act={act}
+                            end={(id) =>
+                              panes.end(
+                                id,
+                                () => void act({ type: "terminal-close", id }),
+                              )
+                            }
+                            controls={paneControls}
                           />
-                        )}{" "}
-                        {!terminalId &&
-                          (scopedData?.terminals ?? state.terminals)
-                            .filter((t: any) => t.projectId === projectId)
-                            .map((t: any) => (
-                              <ActionButton
-                                key={t.id}
-                                onClick={() => setTerminalId(t.id)}
-                              >
-                                Show active native terminal
-                                {openedLabel(t)}
-                              </ActionButton>
-                            ))}
+                        )}
                         <div className="conversation">
                           <div className="conversation-heading">
                             <span>
@@ -1017,23 +1224,16 @@ function App() {
                             )}
                           </div>
                         ))}
-                        {(scopedData?.approvals ?? state.approvals)
-                          .filter((a: any) =>
+                        <ApprovalQueue
+                          approvals={(
+                            scopedData?.approvals ?? state.approvals
+                          ).filter((a: Approval) =>
                             runs.some((r: any) => r.id === a.runId),
-                          )
-                          .map((a: Approval) => (
-                            <ApprovalCard
-                              key={a.id}
-                              approval={a}
-                              decide={(allow) =>
-                                act({
-                                  type: "approval-decide",
-                                  id: a.id,
-                                  allow,
-                                })
-                              }
-                            />
-                          ))}
+                          )}
+                          decide={(id, allow) =>
+                            act({ type: "approval-decide", id, allow })
+                          }
+                        />
                         <form
                           className="composer"
                           onSubmit={async (e) => {
@@ -1328,59 +1528,17 @@ function App() {
           </Modal>
         )}
         {palette && (
-          <Modal title="Command palette" close={() => setPalette(false)}>
-            <div className="palette">
-              {(
-                [
-                  "projects",
-                  "providers",
-                  "connections",
-                  "settings",
-                ] as GlobalPage[]
-              ).map((target) => (
-                <ActionButton
-                  key={target}
-                  onClick={() => {
-                    setPage(target);
-                    setPalette(false);
-                  }}
-                >
-                  {viewLabel(target)} →
-                </ActionButton>
-              ))}
-              {projectDestinations.map((view) => (
-                <ActionButton
-                  key={view}
-                  disabled={!projectId}
-                  onClick={() => {
-                    // Sessions open at the project's New session page.
-                    if (view === "coordinator") openThread(null);
-                    else openProjectView(view);
-                    setPalette(false);
-                  }}
-                >
-                  {view === "coordinator" ? "New session" : viewLabel(view)} →
-                </ActionButton>
-              ))}
-              <ActionButton
-                onClick={() => {
-                  setPalette(false);
-                  void addProject();
-                }}
-              >
-                Add project →
-              </ActionButton>
-              <ActionButton
-                disabled={state.testProfile}
-                onClick={() => {
-                  setPalette(false);
-                  void act({ type: "discover" });
-                }}
-              >
-                Discover providers →
-              </ActionButton>
-            </div>
-          </Modal>
+          <CommandPalette
+            projects={state.projects}
+            threads={threadIndex}
+            actions={paletteActions}
+            mac={mac}
+            view={paletteView}
+            setView={setPaletteView}
+            openProject={openProject}
+            openThread={openThread}
+            close={() => setPalette(false)}
+          />
         )}
       </div>
     </ActionContext.Provider>
@@ -1388,6 +1546,17 @@ function App() {
 }
 /** What an operation still waiting for its reply is doing, in plain words. */
 const pendingLabels: Record<string, string> = {
+  "agent-tool-add": "Adding the program",
+  "agent-tool-copy-remove": "Removing the copy",
+  "agent-tool-defaults-set": "Changing how tools open",
+  "agent-tool-open": "Opening the tool",
+  "agent-tool-prompt-dismiss": "Putting the prompt away",
+  "agent-tool-resume": "Opening the session again",
+  "agent-tool-set": "Changing how the tool starts",
+  "agent-tool-reconcile": "Checking that the tool ended",
+  "agent-tools-find": "Looking for agent tools",
+  "agent-tools-usage": "Reading recorded usage",
+  "agent-tools-limits": "Reading plan limits",
   "approval-decide": "Sending your answer",
   "agent-jobs-set": "Changing agent jobs",
   "auto-accept-set": "Changing auto-accept",

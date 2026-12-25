@@ -84,7 +84,7 @@ Status of each plan phase after both passes on 6 November 2026 (the [first pass]
 
 #### Upgrade effect
 
-The adapter revision is part of each route's revision, so every ChatGPT plan route gets a new revision on upgrade. Native tasks and members bound to a plan route before the upgrade are refused with HTTP 409 on their next request, as for any route change ([README](../README.md#connections-and-native-tasks)); start a new task. History is kept. No other connection kind's revision changed.
+The adapter revision is part of each route's revision, so every ChatGPT plan route gets a new revision on upgrade. Native tasks and members bound to a plan route before the upgrade are refused with HTTP 409 on their next request, as for any route change ([README](../README.md#connections-and-topsl-agent-tasks)); start a new task. History is kept. No other connection kind's revision changed.
 
 ### Claude Code: Topsl's tools must be loaded
 

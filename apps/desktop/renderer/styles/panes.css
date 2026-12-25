@@ -1,0 +1,352 @@
+/* Terminals and changes in tabs and split panes. Every pane is placed from
+   its share of the area (packages/domain/pane-layout.ts), so tabs and their
+   contents are neighbours in one flat list. */
+.pane-area {
+  margin: 14px 0;
+}
+.pane-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+}
+.pane-bar h2 {
+  margin: 0 auto 0 0;
+  font-size: 15px;
+}
+.pane-space {
+  --pane-strip: 36px;
+  position: relative;
+  height: clamp(420px, 64vh, 900px);
+}
+.pane-hint {
+  margin: 6px 2px 0;
+}
+
+/* The rest of the page steps aside. */
+.provider-tools:has(> .pane-area[data-filled="true"]) > :not(.pane-area) {
+  display: none;
+}
+.pane-area[data-filled="true"] {
+  margin: 0;
+}
+.pane-area[data-filled="true"] .pane-space {
+  height: max(380px, calc(100vh - 176px));
+}
+.content:has(
+  > div:not([hidden])
+    .provider-tools:not([hidden])
+    > .pane-area[data-filled="true"]
+) {
+  max-width: none;
+  padding: 12px 20px;
+}
+
+.pane-strip,
+.pane-content,
+.pane-divider {
+  position: absolute;
+  left: calc(var(--pane-left) + 2px);
+  width: calc(var(--pane-width) - 4px);
+}
+.pane-strip {
+  z-index: 3;
+  top: calc(var(--pane-top) + 2px);
+  height: var(--pane-strip);
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border: 1px solid var(--strong-line);
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: var(--card);
+}
+/* Its menu lies over the panes below it. */
+.pane-strip:has([aria-expanded="true"]) {
+  z-index: 6;
+}
+.pane-content {
+  z-index: 1;
+  top: calc(var(--pane-top) + 2px + var(--pane-strip));
+  height: calc(var(--pane-height) - 4px - var(--pane-strip));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--strong-line);
+  border-radius: 0 0 7px 7px;
+  background: var(--card);
+}
+.pane-content:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pane-tabs {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pane-tab {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  max-width: 260px;
+  border-right: 1px solid var(--line);
+}
+.pane-strip button {
+  min-height: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pane-strip button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.pane-strip button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.pane-strip .pane-tab [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 10px;
+  border-top: 2px solid transparent;
+}
+.pane-strip [role="tab"][aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-top-color: var(--strong-line);
+}
+.pane-strip[data-focused="true"] [role="tab"][aria-selected="true"] {
+  border-top-color: var(--accent);
+  font-weight: 600;
+}
+.pane-tab-name {
+  white-space: nowrap;
+}
+.pane-tab-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-weight: 400;
+}
+.pane-activity {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--strong-line);
+  border-radius: 50%;
+}
+.pane-activity[data-activity="working"] {
+  border-color: var(--accent);
+  border-right-color: transparent;
+}
+.pane-activity[data-activity="waiting"] {
+  border-color: var(--warm-ink);
+  background: var(--warm-ink);
+}
+.pane-activity[data-activity="ready"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pane-activity[data-activity="working"] {
+    animation: pane-working 1.2s linear infinite;
+  }
+}
+@keyframes pane-working {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.pane-tools {
+  display: flex;
+  margin-left: auto;
+}
+.pane-tools button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pane-menu {
+  position: relative;
+  display: flex;
+}
+.pane-menu [role="menu"] {
+  position: absolute;
+  z-index: 7;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  max-width: 340px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.pane-strip .pane-menu [role="menu"] {
+  right: auto;
+  left: 0;
+}
+.pane-menu [role="menu"] button {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.pane-menu [role="menu"] button:hover,
+.pane-menu [role="menu"] button:focus-visible {
+  background: var(--accent-soft);
+}
+
+.pane-divider {
+  z-index: 4;
+  top: var(--pane-top);
+  height: var(--pane-height);
+  touch-action: none;
+}
+.pane-divider[aria-orientation="vertical"] {
+  left: calc(var(--pane-left) - 4px);
+  width: 8px;
+  cursor: col-resize;
+}
+.pane-divider[aria-orientation="horizontal"] {
+  left: var(--pane-left);
+  top: calc(var(--pane-top) - 4px);
+  width: var(--pane-width);
+  height: 8px;
+  cursor: row-resize;
+}
+.pane-divider:hover,
+.pane-divider:focus-visible {
+  background: var(--accent);
+  outline: none;
+  opacity: 0.6;
+}
+
+.pane-drop {
+  z-index: 5;
+  border: 2px dashed var(--accent);
+  background: transparent;
+}
+.pane-drop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* Seen on a dark terminal as well as on light changes. */
+  background: #6fb0c6;
+  opacity: 0;
+}
+.pane-drop[data-over]::after {
+  opacity: 0.45;
+}
+.pane-drop[data-over="left"]::after {
+  right: 50%;
+}
+.pane-drop[data-over="right"]::after {
+  left: 50%;
+}
+.pane-drop[data-over="top"]::after {
+  bottom: 50%;
+}
+.pane-drop[data-over="bottom"]::after {
+  top: 50%;
+}
+
+.pane-empty {
+  align-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  color: var(--muted);
+}
+.pane-empty ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pane-empty button {
+  width: 100%;
+}
+
+/* A terminal takes all the room its pane has. */
+.pane-content .terminal-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.pane-content .terminal-panel > .terminal {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+.pane-content .terminal-heading {
+  gap: 4px 12px;
+  padding: 6px 10px;
+}
+.pane-content .terminal-heading button {
+  min-height: 26px;
+  padding: 2px 8px;
+}
+.pane-content .terminal-notice:empty {
+  display: none;
+}
+.pane-content .agent-tool-status {
+  flex: 0 0 auto;
+  max-height: 45%;
+  margin: 0;
+  padding: 0 10px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.pane-content .agent-tool-status p {
+  margin: 5px 0;
+  font-size: inherit;
+}
+/* A tool that has said nothing takes no room. */
+.pane-content .agent-tool-status p:empty {
+  margin: 0;
+}
+
+.folder-changes {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}
+.folder-changes-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.folder-changes-heading p {
+  margin: 0;
+}

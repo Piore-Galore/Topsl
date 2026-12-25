@@ -350,11 +350,11 @@ async function unlockUI(page, passphrase = PASSPHRASE, { wrong = null } = {}) {
   const promptText = prompt?.lockReason ?? null;
   if (wrong) {
     await field.fill(wrong);
-    await page.getByRole("button", { name: "Unlock / create vault" }).click();
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await expect(page.getByText("Vault passphrase is incorrect.")).toBeVisible({ timeout: 30_000 });
   }
   await field.fill(passphrase);
-  await page.getByRole("button", { name: "Unlock / create vault" }).click();
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect
     .poll(async () => (await state(page)).locked, { timeout: 60_000 })
     .toBe(false);
@@ -521,6 +521,8 @@ async function terminalJourney(session, root, caseId, bundle = BUNDLE) {
     .toBe(true);
   await navigate(page, "Provider tools");
   await page.getByRole("combobox", { name: "Runtime", exact: true }).selectOption(installation.id);
+  // Read from the page below; a terminal drawn by the graphics card has no text there.
+  await page.evaluate(() => window.topsl.command({ type: "terminal-gpu-set", enabled: false }));
   await page.getByRole("button", { name: "Native terminal", exact: true }).click();
   const terminal = page.locator(".terminal-panel");
   const screen = () =>
@@ -557,16 +559,16 @@ async function terminalJourney(session, root, caseId, bundle = BUNDLE) {
   await expect.poll(() => alive(start.pid), { timeout: 10_000 }).toBe(false).catch(() => {});
   result.endEvents = standin.events().filter((e) => ["signal", "exit"].includes(e.event));
   check(caseId, "Close session terminates the PTY child (no orphan)", !alive(start.pid) && result.endEvents.some((e) => e.event === "exit"), result.endEvents);
-  // The closed terminal is no longer listed or offered as an active one.
-  const showActive = page.getByRole("button", { name: /^Show active native terminal/ });
-  await expect(showActive).toHaveCount(0, { timeout: 10_000 }).catch(() => {});
+  // The closed terminal is no longer listed, and its tab has closed.
+  const tabs = page.locator(".pane-tab");
+  await expect(tabs).toHaveCount(0, { timeout: 10_000 }).catch(() => {});
   result.afterClose = {
     listed: (await state(page)).terminals.map((t) => t.id),
-    showActiveButtons: await showActive.count(),
+    tabs: await tabs.count(),
     panelOpen: await terminal.count(),
   };
-  if (result.afterClose.showActiveButtons) await page.screenshot({ path: path.join(evidence, `${caseId}-closed-terminal-offered.png`) });
-  check(caseId, "after Close session no active terminal is listed or offered", result.afterClose.listed.length === 0 && result.afterClose.showActiveButtons === 0 && result.afterClose.panelOpen === 0, result.afterClose);
+  if (result.afterClose.tabs) await page.screenshot({ path: path.join(evidence, `${caseId}-closed-terminal-offered.png`) });
+  check(caseId, "after Close session no active terminal is listed or offered", result.afterClose.listed.length === 0 && result.afterClose.tabs === 0 && result.afterClose.panelOpen === 0, result.afterClose);
   const run = (await state(page)).runs.find((r) => r.installationId === installation.id);
   result.run = run && { id: run.id, status: run.status, nativePid: run.nativePid };
   result.installationId = installation.id;
@@ -1007,7 +1009,7 @@ async function vaultfaults() {
       record.locked = s?.locked;
       if (name === "invalid-auth-tag") {
         await session.page.getByRole("textbox", { name: "Vault passphrase" }).fill(PASSPHRASE);
-        await session.page.getByRole("button", { name: "Unlock / create vault" }).click();
+        await session.page.getByRole("button", { name: "Unlock", exact: true }).click();
         await expect(session.page.getByText("Vault passphrase is incorrect.")).toBeVisible({ timeout: 30_000 });
         record.afterCorrectPassphrase = (await state(session.page)).lockReason;
       }
@@ -1431,7 +1433,7 @@ async function faults() {
     try {
       await settledLockReason(session.page);
       await session.page.getByRole("textbox", { name: "Vault passphrase" }).fill(passphrase);
-      await session.page.getByRole("button", { name: "Unlock / create vault" }).click();
+      await session.page.getByRole("button", { name: "Unlock", exact: true }).click();
       await sleep(delay);
       record.killed = kill(session).length;
       session = null;
@@ -1486,7 +1488,7 @@ async function diskFull(root, fixture, mainId) {
     sh("/bin/dd", ["if=/dev/zero", `of=${filler}-small`, "bs=4k"]);
     record.freeBytes = sh("/bin/df", ["-k", mount]).stdout.trim().split("\n").at(-1);
     await session.page.getByRole("textbox", { name: "Vault passphrase" }).fill(passphrase);
-    await session.page.getByRole("button", { name: "Unlock / create vault" }).click();
+    await session.page.getByRole("button", { name: "Unlock", exact: true }).click();
     await sleep(6000);
     const s = await state(session.page).catch((e) => ({ error: String(e) }));
     record.duringFull = { locked: s.locked, lockReason: s.lockReason ?? null, serviceError: s.serviceError ?? null, projects: s.projects?.length ?? null };
@@ -1543,7 +1545,7 @@ async function restore() {
     session = await launch({ kind: "candidate", profile: r2 });
     await settledLockReason(session.page);
     await session.page.getByRole("textbox", { name: "Vault passphrase" }).fill(passphrase);
-    await session.page.getByRole("button", { name: "Unlock / create vault" }).click();
+    await session.page.getByRole("button", { name: "Unlock", exact: true }).click();
     await sleep(4000);
     const s = await state(session.page);
     fut.locked = s.locked;
@@ -1628,7 +1630,7 @@ async function longpath() {
       session = await launch({ kind: "candidate", profile });
       await settledLockReason(session.page);
       await session.page.getByRole("textbox", { name: "Vault passphrase" }).fill(PASSPHRASE);
-      await session.page.getByRole("button", { name: "Unlock / create vault" }).click();
+      await session.page.getByRole("button", { name: "Unlock", exact: true }).click();
       await expect.poll(async () => (await state(session.page)).lockReason !== "Enter your vault passphrase to unlock local history." , { timeout: 30_000 }).toBe(true).catch(() => {});
       await sleep(3000);
       const s = await state(session.page);

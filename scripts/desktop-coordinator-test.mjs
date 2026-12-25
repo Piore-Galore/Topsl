@@ -43,6 +43,9 @@ await writeFile(path.join(project, "file.ts"), "export const value = 1;\n");
 const git = (args) =>
   execFileSync("git", args, { cwd: project, stdio: "ignore" });
 git(["init", "-q"]);
+// The commit Topsl makes later uses the repository's own identity.
+git(["config", "user.email", "fixture@example.test"]);
+git(["config", "user.name", "Fixture"]);
 git(["add", "file.ts"]);
 git([
   "-c",
@@ -636,6 +639,91 @@ try {
     }),
   ).toBe("");
 
+  // Results shows the goal's line diff. A note on a line becomes message
+  // text only when the owner adds it, and nothing is sent.
+  await section
+    .getByRole("group", { name: "Thread panes" })
+    .getByRole("button", { name: /^Results/ })
+    .click();
+  const results = section.getByRole("complementary", {
+    name: "Results details",
+  });
+  await results.getByRole("tab", { name: "Changes" }).click();
+  const changed = results.getByRole("region", { name: "Changed files" });
+  await changed.getByRole("button", { name: /file\.ts/ }).click();
+  await expect(changed.locator(".diff-body table")).toContainText("value = 1");
+  await expect(changed.locator(".diff-body table")).toContainText("value = 2");
+  await changed
+    .getByRole("button", { name: "Add note on line 1", exact: true })
+    .click();
+  await changed.locator(".diff-note-editor textarea").fill("Say why it is 2.");
+  await changed.getByRole("button", { name: "Save note", exact: true }).click();
+  await shot(page, "coordinator-diff-note");
+  const sentMessages = () =>
+    page.evaluate(async (projectId) => {
+      const sessions = await window.topsl.command({
+        type: "session-list",
+        projectId,
+      });
+      const views = await Promise.all(
+        sessions.map((s) =>
+          window.topsl.command({ type: "session-query", sessionId: s.id }),
+        ),
+      );
+      return views.reduce((sum, view) => sum + view.intakes.length, 0);
+    }, projectId);
+  const sentBefore = await sentMessages();
+  await changed
+    .getByRole("button", { name: "Add 1 note to message", exact: true })
+    .click();
+  const composer = section.getByRole("textbox", { name: "Message" });
+  await expect(composer).toHaveValue(/file\.ts[\s\S]*Say why it is 2\./);
+  expect(await sentMessages()).toBe(sentBefore);
+  await composer.fill("");
+
+  // Applying writes the file and commits nothing; the commit is its own
+  // confirmed step, holds only the applied file, and is recorded.
+  const gitText = (...args) =>
+    execFileSync("git", args, { cwd: project, encoding: "utf8" }).trim();
+  const base = gitText("rev-parse", "HEAD");
+  await goal
+    .getByRole("button", { name: "Apply to project folder…", exact: true })
+    .click();
+  await expect(
+    goal.getByRole("button", { name: "Commit these files…", exact: true }),
+  ).toBeVisible({ timeout: 30000 });
+  expect(gitText("rev-parse", "HEAD")).toBe(base);
+  expect(gitText("status", "--porcelain")).toBe("M file.ts");
+  await goal
+    .getByRole("button", { name: "Commit these files…", exact: true })
+    .click();
+  const commitForm = goal.getByRole("region", { name: "Commit these files" });
+  await expect(commitForm).toContainText("1 applied file");
+  await commitForm
+    .getByRole("textbox", { name: "Commit message" })
+    .fill("Set the value to two");
+  await shot(page, "coordinator-commit-form");
+  await commitForm
+    .getByRole("button", { name: "Commit…", exact: true })
+    .click();
+  await expect(goal).toContainText("Nothing was pushed.", { timeout: 30000 });
+  const committed = (await confirmations()).findLast(
+    (c) => c.message === "Commit these files?",
+  );
+  expect(committed.detail).toContain("file.ts");
+  expect(committed.detail).toContain("Set the value to two");
+  expect(gitText("rev-parse", "HEAD^")).toBe(base);
+  expect(gitText("log", "-1", "--format=%s")).toBe("Set the value to two");
+  expect(gitText("show", "--name-only", "--format=", "HEAD")).toBe("file.ts");
+  expect(gitText("status", "--porcelain")).toBe("");
+  // The sidebar stops asking for the step that was taken.
+  await expect(
+    page
+      .getByRole("list", { name: "coordinator-project sessions" })
+      .getByRole("listitem")
+      .filter({ hasText: goalText }),
+  ).not.toContainText("Apply");
+
   // UI-02: a fifth reviewer is added and edited in a compact window by
   // keyboard alone, in one role, with counts that follow the actual list.
   await page.setViewportSize({ width: 560, height: 720 });
@@ -869,5 +957,5 @@ try {
   await reopened.close();
 }
 console.log(
-  "Desktop coordinator journey passed: UI-01 role editor and conversation produce the same persisted settings for pin, remove and return to Auto, and the whole role returns to Auto; a goal from the conversation runs to awaiting acceptance with coordinator and reviewer member cards and round progress, and is accepted through Topsl's native dialog; UI-02 a fifth reviewer is added and edited by keyboard in a 560 x 720 window with counts that follow the list; role defaults are edited in Project settings and goal controls in Work; settings survive a restart; Providers shows the stand-in's reported Codex allowance, Claude's as unavailable in Topsl, and an owner-set Codex budget saved and removed. Against a qualified Codex stand-in only.",
+  "Desktop coordinator journey passed: UI-01 role editor and conversation produce the same persisted settings for pin, remove and return to Auto, and the whole role returns to Auto; a goal from the conversation runs to awaiting acceptance with coordinator and reviewer member cards and round progress, and is accepted through Topsl's native dialog; its line diff takes a note that joins the message without being sent, and applying then committing are separate confirmed steps that commit only the applied file; UI-02 a fifth reviewer is added and edited by keyboard in a 560 x 720 window with counts that follow the list; role defaults are edited in Project settings and goal controls in Work; settings survive a restart; Providers shows the stand-in's reported Codex allowance, Claude's as unavailable in Topsl, and an owner-set Codex budget saved and removed. Against a qualified Codex stand-in only.",
 );

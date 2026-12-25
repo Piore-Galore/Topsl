@@ -1,0 +1,104 @@
+/* The setup checklist and the lock screen's create and unlock forms. */
+.setup-checklist {
+  margin: 14px 0 18px;
+  padding: 14px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brass);
+  border-radius: 7px;
+}
+.setup-checklist > summary {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  cursor: pointer;
+  font-size: 13px;
+}
+.setup-checklist > summary::-webkit-details-marker {
+  display: none;
+}
+.setup-checklist > summary::before {
+  content: "\25B8" / "";
+  color: var(--muted);
+}
+.setup-checklist[open] > summary::before {
+  content: "\25BE" / "";
+}
+.setup-checklist > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.setup-title {
+  font-weight: 650;
+  color: var(--ink);
+}
+.setup-checklist ol {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.setup-step {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 12px;
+  align-items: start;
+  font-size: 13px;
+}
+.setup-step p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.setup-step .actions {
+  margin-top: 8px;
+}
+.setup-status {
+  justify-self: start;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.setup-step.done .setup-status {
+  color: var(--good-ink);
+  background: var(--good-soft);
+  border-color: var(--good-line);
+}
+.setup-step.current .setup-status {
+  color: var(--warm-ink);
+  background: var(--warm-soft);
+  border-color: var(--warm-line);
+}
+.setup-step.waiting strong {
+  color: var(--muted);
+}
+.setup-footer {
+  margin-top: 14px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.page-purpose {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.lock-warning {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--warm-ink);
+  background: var(--warm-soft);
+  border: 1px solid var(--warm-line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.lock-problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.lock-footer {
+  margin-top: 18px;
+}

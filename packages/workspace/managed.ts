@@ -70,7 +70,8 @@ export const workspacePlanDigest = (plan: WorkspacePlan) => {
   const { digest: _, ...body } = plan;
   return hash(stable(body));
 };
-async function gitProgram() {
+/** Git by its full path, so a program in the project folder is never taken for it. */
+export async function gitProgram() {
   if (process.platform === "darwin" && (await exists("/opt/homebrew/bin/git")))
     return "/opt/homebrew/bin/git";
   const program = (await candidatePaths("git")).find(

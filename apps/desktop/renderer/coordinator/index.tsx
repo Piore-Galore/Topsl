@@ -34,6 +34,7 @@ export function CoordinatorView({
       <SessionThread
         key={thread.id}
         projectId={projectId}
+        projectPath={projectPath}
         sessionId={thread.id}
         onThread={onThread}
       />
@@ -43,6 +44,7 @@ export function CoordinatorView({
       <LoopThread
         key={threadId}
         projectId={projectId}
+        projectPath={projectPath}
         runId={thread.id}
         onThread={onThread}
       />

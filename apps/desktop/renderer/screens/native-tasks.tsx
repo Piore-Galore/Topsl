@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppState } from "../../../../packages/domain/types";
 import type { Command } from "../../../../packages/domain/commands";
 import type {
@@ -7,6 +7,8 @@ import type {
 } from "../../../../packages/harness/types";
 import { ActionButton } from "../components/action-button";
 import { Badge } from "../components/atlas";
+import { viewLabel } from "../../../../packages/domain/navigation";
+import { coalesce } from "../state/coalesce";
 
 type Act = (command: Command) => Promise<any>;
 
@@ -61,7 +63,7 @@ function argvOf(line: string): string[] {
 }
 
 /**
- * Native tasks (docs/Native_Harness_Plan.md §3): Topsl's own agent loop on a
+ * Topsl agent tasks (docs/Native_Harness_Plan.md §3): Topsl's own agent loop on a
  * private copy of the project, through a connection route. Changes come back
  * as a candidate; applying them to the folder is a separate, confirmed step.
  */
@@ -79,34 +81,30 @@ export function NativeTasks({
   const [provisional, setProvisional] = useState<Record<string, string | null>>(
     {},
   );
-  // `act` is a new function on every render of the app, and calling it
-  // re-renders the app. Reading it through a ref keeps `refresh` stable, so
-  // the effect below does not re-run (and re-query) after each response.
-  const actRef = useRef(act);
-  actRef.current = act;
-  // `act` drops a command while the same one is in flight. A change event
-  // that arrives during a read would then be lost, and with nothing after it
-  // the screen would keep the older state for good: a task that finished
-  // would never show as finished. So a refresh asked for during a read runs
-  // once more when that read returns.
-  const reading = useRef(false);
-  const readAgain = useRef(false);
-  const refresh = useCallback(async () => {
-    if (reading.current) {
-      readAgain.current = true;
-      return;
-    }
-    reading.current = true;
-    try {
-      do {
-        readAgain.current = false;
-        const value = await actRef.current({ type: "native-state", projectId });
-        if (value) setNative(value);
-      } while (readAgain.current);
-    } finally {
-      reading.current = false;
-    }
-  }, [projectId]);
+  const [readError, setReadError] = useState("");
+  const shownProject = useRef(projectId);
+  shownProject.current = projectId;
+  // Read directly, one at a time. `act` ignores a command while the same one
+  // is running, so a task that started and finished during a slow first read
+  // was never shown.
+  const refresh = useMemo(
+    () =>
+      coalesce(async () => {
+        try {
+          const value = await window.topsl.command({
+            type: "native-state",
+            projectId,
+          });
+          if (shownProject.current !== projectId) return;
+          setNative(value);
+          setReadError("");
+        } catch (error: any) {
+          if (shownProject.current === projectId)
+            setReadError(error?.message ?? "The tasks could not be read.");
+        }
+      }),
+    [projectId],
+  );
   useEffect(() => {
     void refresh();
     return window.topsl.subscribe((event) => {
@@ -128,7 +126,7 @@ export function NativeTasks({
     <>
       <div className="page-heading">
         <div>
-          <h1>Native tasks</h1>
+          <h1>{viewLabel("native")}</h1>
           <p className="muted">
             Topsl's own agent works on a private copy of this project through a
             connection you choose. Nothing reaches your folder until you review
@@ -136,6 +134,7 @@ export function NativeTasks({
           </p>
         </div>
       </div>
+      {readError && <p role="alert">{readError}</p>}
       {native && !native.containment.available && (
         <div className="info-strip">
           <span className="status-dot notice" />
@@ -173,10 +172,10 @@ export function NativeTasks({
           void refresh();
         }}
       />
-      <section aria-label="Native task list">
+      <section aria-label="Topsl agent task list">
         <h2>Tasks</h2>
         {!native?.attempts.length ? (
-          <p className="muted">No native tasks yet.</p>
+          <p className="muted">No Topsl agent tasks yet.</p>
         ) : (
           <ul className="thread-list">
             {native.attempts.map((a) => (
@@ -264,8 +263,8 @@ function StartForm({
   const [checkError, setCheckError] = useState("");
   const alias = route || routes[0]?.alias || "";
   return (
-    <section className="application-card" aria-label="Start a native task">
-      <h2>Start a native task</h2>
+    <section className="application-card" aria-label="Start a Topsl agent task">
+      <h2>Start a Topsl agent task</h2>
       {!routes.length ? (
         <p className="muted">
           Add a connection and a route under Connections first.
@@ -586,7 +585,7 @@ function AttemptDetail({
   return (
     <section
       className="application-card"
-      aria-label={`Native task ${view.title}`}
+      aria-label={`Topsl agent task ${view.title}`}
     >
       <div className="card-title">
         <div>

@@ -1,4 +1,9 @@
+import type { AgentToolTerminal } from "../../../packages/domain/agent-tools";
+import { openAgentTool, UnresolvedAgentTools } from "./components/agent-tools";
+import { agentToolOpening } from "../../../packages/domain/agent-tools";
 import { ActionButton } from "./components/action-button";
+import { PagePurpose } from "./components/page-purpose";
+import { SetupChecklist } from "./components/setup-checklist";
 import {
   startingTerminalMode,
   terminalProvider,
@@ -20,7 +25,14 @@ interface Props {
   act: (command: Command) => Promise<any>;
   addProject: () => void;
   selectProject: (id: string) => void;
-  openTerminal: (projectId: string, terminalId: string) => void;
+  openTerminal: (
+    projectId: string,
+    terminalId: string,
+    /** Set when another agent tool opened, rather than a provider. */
+    tool?: AgentToolTerminal,
+  ) => void;
+  /** Opens Providers, for the setup checklist. */
+  openProviders?: () => void;
 }
 
 /**
@@ -35,6 +47,7 @@ function ProjectCard({
   ...props
 }: Props & { project: Project; index: number; count: number }) {
   const { state, busy, act, selectProject, openTerminal } = props;
+  /** A provider CLI's installation, or another agent tool. */
   const [installationId, setInstallationId] = useState("");
   const [opened, setOpened] = useState<ProjectOpenResult | null>(null);
   const [name, setName] = useState<string | null>(null);
@@ -45,6 +58,8 @@ function ProjectCard({
   const selectedInstallation = state.installations.find(
     (installation) => installation.id === installationId,
   );
+  const tools = state.agentTools?.tools ?? [];
+  const selectedTool = tools.find((tool) => tool.id === installationId);
   const terminal = selectedInstallation
     ? terminalProvider(selectedInstallation)
     : null;
@@ -163,14 +178,14 @@ function ProjectCard({
         <label>
           Open a terminal in
           <select
-            value={selectedInstallation?.id ?? ""}
+            value={selectedInstallation?.id ?? selectedTool?.id ?? ""}
             onChange={(event) => {
               setInstallationId(event.target.value);
               setModeChoice(null);
               setOpened(null);
             }}
           >
-            <option value="">Choose a provider</option>
+            <option value="">Choose a provider or tool</option>
             {state.applications.map((app) => {
               const installations = state.installations.filter(
                 (installation) => installation.appId === app.id,
@@ -191,6 +206,15 @@ function ProjectCard({
                 </option>
               );
             })}
+            {tools.length > 0 && (
+              <optgroup label="Other agent tools">
+                {tools.map((tool) => (
+                  <option key={tool.id} value={tool.id}>
+                    {tool.name} · {tool.path}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
         {terminal && (
@@ -205,9 +229,18 @@ function ProjectCard({
             busy ||
             !available ||
             !project.trusted ||
-            !selectedInstallation?.trusted
+            !(selectedInstallation?.trusted || selectedTool)
           }
           onClick={async () => {
+            if (selectedTool) {
+              const tool = await openAgentTool(
+                act,
+                project.id,
+                selectedTool.id,
+              );
+              if (tool) openTerminal(project.id, tool.id, tool);
+              return;
+            }
             const result: ProjectOpenResult | undefined = await act({
               type: "project-open",
               projectId: project.id,
@@ -225,6 +258,17 @@ function ProjectCard({
         </ActionButton>
       </div>
       {terminal && <TerminalModeNote provider={terminal} value={mode} />}
+      {selectedTool && (
+        <p className="tiny">
+          {agentToolOpening(selectedTool, state.agentTools?.shell ?? null)}
+        </p>
+      )}
+      <UnresolvedAgentTools
+        terminals={(state.agentTools?.terminals ?? []).filter(
+          (left) => left.projectId === project.id,
+        )}
+        act={act}
+      />
       {selectedInstallation && !selectedInstallation.trusted && (
         <p className="tiny">
           Trust this executable in Providers before opening a terminal.
@@ -248,11 +292,19 @@ export function Projects(props: Props) {
       <div className="page-heading">
         <div>
           <h1>Projects</h1>
+          <PagePurpose view="projects" />
         </div>
         <ActionButton className="primary" disabled={busy} onClick={addProject}>
           + Add folder
         </ActionButton>
       </div>
+      <SetupChecklist
+        state={state}
+        act={props.act}
+        addProject={addProject}
+        openProject={props.selectProject}
+        openProviders={props.openProviders}
+      />
       {state.projects.length > 6 && (
         <div className="search">
           <input

@@ -241,7 +241,11 @@ async function lockedLaunch(name, prepare, expectedReason, typed) {
   let page;
   try {
     page = await app.firstWindow();
-    await expect(page.getByRole("heading", { level: 1, name: "Your work stays local." })).toBeVisible({ timeout: 45000 });
+    // The heading follows what the lock screen offers: unlock a passphrase
+    // vault, create one, or try again (apps/desktop/renderer/components/lock-screen.tsx).
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^(Your work stays local\.|Unlock your vault|Create your vault)$/ }),
+    ).toBeVisible({ timeout: 45000 });
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(page.locator("main.lock-screen")).toContainText(expectedReason);
     const state = await command(page, { type: "state" });
@@ -252,11 +256,16 @@ async function lockedLaunch(name, prepare, expectedReason, typed) {
     );
     expect(refused).not.toBe("accepted");
     await expect(page.locator(".app-shell")).toHaveCount(0);
-    const input = page.getByLabel("Vault passphrase");
-    expect(await input.getAttribute("type")).toBe("password");
+    // Every passphrase field the screen shows is masked; a vault Topsl
+    // cannot unlock with a passphrase shows none, only "Try again".
+    for (const field of await page.locator("main.lock-screen input").all())
+      expect(await field.getAttribute("type")).toBe("password");
     if (typed) {
+      // An existing passphrase vault: one field and "Unlock".
+      const input = page.getByLabel("Vault passphrase");
+      expect(await input.getAttribute("type")).toBe("password");
       await input.fill(typed);
-      await page.getByRole("button", { name: "Unlock / create vault" }).click();
+      await page.getByRole("button", { name: "Unlock", exact: true }).click();
       await settle(page, 1500);
       await expect(page.locator("main.lock-screen")).toContainText(expectedReason);
       expect((await command(page, { type: "state" })).locked).toBe(true);
@@ -433,6 +442,11 @@ async function openSection(name) {
   await expect(sectionTab(name)).toHaveAttribute("aria-selected", "true");
 }
 const paletteDialog = page.getByRole("dialog", { name: "Command palette" });
+/** A palette row: an option of the search combobox's list, found by its label. */
+const paletteOption = (name) =>
+  paletteDialog
+    .getByRole("option")
+    .filter({ has: page.locator(".command-palette-label").getByText(name, { exact: true }) });
 const focusInfo = () =>
   page.evaluate(() => {
     const active = document.activeElement;
@@ -488,15 +502,15 @@ await step("UI-05 command palette: unavailable actions stay unavailable (empty p
   await page.keyboard.press(`${mod}+k`);
   await expect(paletteDialog).toBeVisible();
   for (const name of projectNames)
-    await expect(paletteDialog.getByRole("button", { name: `${name} →`, exact: true })).toBeDisabled();
+    await expect(paletteOption(name)).toHaveAttribute("aria-disabled", "true");
   // Discovery never runs in a test profile.
-  const discover = paletteDialog.getByRole("button", { name: "Discover providers →", exact: true });
-  await expect(discover).toBeDisabled();
-  await expect(paletteDialog.getByRole("button", { name: "Discover applications →" })).toHaveCount(0);
+  const discover = paletteOption("Discover providers");
+  await expect(discover).toHaveAttribute("aria-disabled", "true");
+  await expect(paletteOption("Discover applications")).toHaveCount(0);
   const before = await callCount(app);
   // A synthetic click on a disabled control must not navigate or dispatch.
   await paletteDialog.evaluate((dialog) => {
-    for (const button of dialog.querySelectorAll("button[disabled]")) button.click();
+    for (const option of dialog.querySelectorAll('[role="option"][aria-disabled="true"]')) option.click();
   });
   await settle(page);
   expect((await calls(app, before)).map((c) => c.type).filter((t) => t !== "state")).toEqual([]);
@@ -633,7 +647,10 @@ await step("UI-05 command palette by mouse: focus enters, stays, returns", ["UI-
   await opener.click();
   await expect(paletteDialog).toBeVisible();
   await expect.poll(async () => (await focusInfo()).inDialog).toBe(true);
-  const enabled = await paletteDialog.locator("button:not([disabled])").count();
+  // What Tab can reach: the search combobox and the dialog's buttons. Rows
+  // are options chosen with the arrow keys, not tab stops.
+  await expect(paletteDialog.getByRole("combobox")).toBeFocused();
+  const enabled = await paletteDialog.locator("input, button:not([disabled])").count();
   const visited = [];
   for (let index = 0; index < enabled * 2 + 3; index++) {
     await page.keyboard.press("Tab");
@@ -678,8 +695,8 @@ await step("UI-05 command palette by keyboard: Cmd/Ctrl+K toggles, repeated open
   // With a project selected, project destinations are available and work.
   await page.keyboard.press(`${mod}+k`);
   for (const name of projectNames)
-    await expect(paletteDialog.getByRole("button", { name: `${name} →`, exact: true })).toBeEnabled();
-  await paletteDialog.getByRole("button", { name: "Provider tools →", exact: true }).click();
+    await expect(paletteOption(name)).not.toHaveAttribute("aria-disabled", "true");
+  await paletteOption("Provider tools").click();
   await expect(paletteDialog).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Provider tools");
   await expect(crumb).toHaveText(`${nameA} / Provider tools`);
@@ -810,11 +827,11 @@ await step("UI-04 terminal and unsaved workflow draft stay mounted across resize
   await navigate(page, "Provider tools");
   await terminal.getByRole("button", { name: "Close session", exact: true }).click();
   await expect(terminal).toHaveCount(0);
-  // The closed terminal is no longer offered as an active one.
+  // The closed terminal is no longer listed, and its tab has closed.
   await expect
     .poll(async () => (await command(page, { type: "state" })).terminals.filter((t) => t.id === id).length, { timeout: 10000 })
     .toBe(0);
-  await expect(page.getByRole("button", { name: /^Show active native terminal/ })).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(".pane-tab")).toHaveCount(0, { timeout: 10000 });
   return { terminal: id };
 }, page);
 
@@ -1200,8 +1217,8 @@ await step("UI-11 one pending mutation per target; unrelated controls stay usabl
   await page.screenshot({ path: path.join(evidence, "pending-new-chat.png") });
   // W1-2, fixed 4 November 2026: the pending line says what is happening in
   // plain words, not the internal command name.
-  await expect(page.locator('main.content > p[role="status"]', { hasText: "Creating the chat…" })).toHaveCount(1);
-  await expect(page.locator('main.content > p[role="status"]', { hasText: "conversation add" })).toHaveCount(0);
+  await expect(page.locator(".status-region .status-pending p", { hasText: "Creating the chat…" })).toHaveCount(1);
+  await expect(page.locator(".status-region .status-pending p", { hasText: "conversation add" })).toHaveCount(0);
   await release(app, "add-twice");
   await expect(newChat).toBeEnabled();
   await idleStatus();
@@ -1274,7 +1291,7 @@ await step("UI-12 missing folder is labelled; relink keeps identity and history 
   // Relinking to a folder that already belongs to Beta is refused, not merged.
   await app.evaluate((_, folder) => (globalThis.campaignPick = folder), folderB);
   await card.getByRole("button", { name: "Relink folder…", exact: true }).click();
-  await expect(page.locator('main.content > p[role="alert"]', { hasText: "already belongs to another project" })).toHaveCount(1);
+  await expect(page.locator('.status-region p[role="alert"]', { hasText: "already belongs to another project" })).toHaveCount(1);
   expect((await storedProjects()).find((p) => p.id === project.id).realPath).toBe(project.realPath);
   await app.evaluate((_, folder) => (globalThis.campaignPick = folder), moved);
   await card.getByRole("button", { name: "Relink folder…", exact: true }).click();
@@ -1326,9 +1343,9 @@ await step("UI-16 instruction file: exact scope shown; native cancel and externa
   await writeFile(target, "External edit made after the preview\n");
   await review.getByRole("button", { name: "Apply reviewed file…", exact: true }).click();
   await expect.poll(() => app.evaluate(() => globalThis.campaignConfirmations.length)).toBe(asked + 2);
-  await expect(page.locator('main.content > p[role="alert"]')).not.toHaveCount(0);
+  await expect(page.locator('.status-region p[role="alert"]')).not.toHaveCount(0);
   expect(await readFile(target, "utf8")).toBe("External edit made after the preview\n");
-  const alerts = await page.locator('main.content > p[role="alert"]').allTextContents();
+  const alerts = await page.locator('.status-region p[role="alert"]').allTextContents();
   await review.getByRole("button", { name: "Close dialog" }).click();
   await expect(review).toHaveCount(0);
   return { shownPath: shown, driftRejection: alerts };
