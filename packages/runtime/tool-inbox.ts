@@ -1,12 +1,5 @@
-import { watch, type FSWatcher } from "node:fs";
-import {
-  lstat,
-  mkdir,
-  readFile,
-  readdir,
-  rmdir,
-  unlink,
-} from "node:fs/promises";
+import { constants, watch, type FSWatcher } from "node:fs";
+import { lstat, mkdir, open, readdir, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { maxToolEvent } from "../applications/tool-plugins";
 
@@ -33,6 +26,42 @@ export function parseToolEvent(text: string): ToolEvent | null {
         ? (payload as Record<string, unknown>)
         : {},
   };
+}
+
+/** The two lines before the details, and the details that a hook passes on. */
+export const maxEventFile = maxToolEvent + 1024;
+/**
+ * A plain file's text, or null for a link, anything else that is not a file,
+ * and a file over the limit. The limit holds for what is read, because a tool
+ * can still write the file, or put another in its place, after a look at it.
+ */
+export async function readEventFile(file: string): Promise<string | null> {
+  // Windows has neither flag; there the look before this one finds a link.
+  const flags =
+    constants.O_RDONLY |
+    (constants.O_NOFOLLOW ?? 0) |
+    (constants.O_NONBLOCK ?? 0);
+  const handle = await open(file, flags).catch(() => null);
+  if (!handle) return null;
+  try {
+    if (!(await handle.stat()).isFile()) return null;
+    const bytes = Buffer.alloc(maxEventFile + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const { bytesRead } = await handle.read(
+        bytes,
+        length,
+        bytes.length - length,
+      );
+      if (!bytesRead) return bytes.toString("utf8", 0, length);
+      length += bytesRead;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    await handle.close().catch(() => {});
+  }
 }
 
 /**
@@ -97,10 +126,7 @@ export class ToolInbox {
       );
     for (const { file, found } of files) {
       // Only the hook's own plain files; a tool can write here too.
-      const text =
-        found.isFile() && found.size <= maxToolEvent + 1024
-          ? await readFile(file, "utf8").catch(() => null)
-          : null;
+      const text = found.isFile() ? await readEventFile(file) : null;
       await unlink(file).catch(() => {});
       const event = text === null ? null : parseToolEvent(text);
       if (event && !this.closed) this.received(event);

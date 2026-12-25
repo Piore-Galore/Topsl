@@ -1129,6 +1129,12 @@ Three scripts that are run by hand (`campaign-ui-test`, `campaign-packaged-test`
 - On Windows x64 the unit suite passed 1,682 tests, skipped 210 and failed 8, so the later steps did not run. All eight were assumptions in the tests, not faults in Topsl: the null device as a Git settings file, Unix file permissions, `/` in paths, and `/` as a folder around the home folder. The tests were corrected. One of them also used a file name that Windows does not allow. Later results are on the pull request.
 - The Windows run skips the tests that open other agent tools, and the main journey skips its terminal steps there. So opening tools, their status hooks, and tabs and panes have still not run on Windows.
 
+**Follow-up — merge and a fix after it (25 and 26 December 2026).** At `25d7369` all eight required checks passed, including both on Windows x64, and the pull request was merged as `8a61087`. In the runs that followed on `main`, GitHub had no machine for two Apple silicon jobs, and one unit test failed on Linux x64 ([run 51762417585](https://github.com/Piore-Galore/Topsl/actions/runs/51762417585)): "only plain files of a sensible size are read".
+
+- **The test** wrote its large file straight into the watched folder, so the inbox could read it while it was still small. It now moves the file in whole, as the status hooks do.
+- **Topsl** compared a status file's size with the limit and then read it without one. A file that grew in between was read in full. [The inbox](../packages/runtime/tool-inbox.ts) now opens the file once, does not follow a link on macOS and Linux, and stops at the limit.
+- **Measured on macOS** with a file that grows during the read: more than the limit was read in 732 of 800 tries before the change, and in none of 800 after it. A new unit test covers the limit, links, pipes, folders and missing files.
+
 **Not established.**
 
 - **Real tools.** The terminals ran stand-in programs.

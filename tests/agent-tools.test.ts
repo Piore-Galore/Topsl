@@ -9,6 +9,7 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -52,7 +53,9 @@ import {
   writeToolHook,
 } from "../packages/applications/tool-plugins";
 import {
+  maxEventFile,
   parseToolEvent,
+  readEventFile,
   ToolInbox,
   type ToolEvent,
 } from "../packages/runtime/tool-inbox";
@@ -1064,10 +1067,10 @@ posix("the status hook and its inbox", () => {
     await writeFile(other, "gemini\nStop\n{}");
     const inbox = await ToolInbox.open(root, "b", (event) => got.push(event));
     await symlink(other, path.join(inbox.directory, "link.event"));
-    await writeFile(
-      path.join(inbox.directory, "large.event"),
-      `gemini\nStop\n${"x".repeat(400_000)}`,
-    );
+    // Moved in whole, as the hook does; the inbox reads what it sees at once.
+    const large = path.join(root, "large");
+    await writeFile(large, `gemini\nStop\n${"x".repeat(400_000)}`);
+    await rename(large, path.join(inbox.directory, "large.event"));
     await inbox.read();
     expect(got).toEqual([]);
     expect(existsSync(other)).toBe(true);
@@ -1075,6 +1078,24 @@ posix("the status hook and its inbox", () => {
     await writeFile(path.join(inbox.directory, "notes.txt"), "mine");
     await inbox.close();
     expect(existsSync(path.join(inbox.directory, "notes.txt"))).toBe(true);
+  });
+  test("the limit holds for what is read, whatever a look before it found", async () => {
+    const { root } = await prepare(),
+      file = path.join(root, "an.event");
+    await writeFile(file, "x".repeat(maxEventFile));
+    expect(await readEventFile(file)).toHaveLength(maxEventFile);
+    await appendFile(file, "x");
+    expect(await readEventFile(file)).toBeNull();
+    const link = path.join(root, "link.event"),
+      pipe = path.join(root, "pipe.event");
+    await writeFile(file, "gemini\nStop\n{}");
+    await symlink(file, link);
+    expect(await readEventFile(link)).toBeNull();
+    // Nothing writes to it, so a plain read would wait for ever.
+    execFileSync("mkfifo", [pipe]);
+    expect(await readEventFile(pipe)).toBeNull();
+    expect(await readEventFile(root)).toBeNull();
+    expect(await readEventFile(path.join(root, "gone"))).toBeNull();
   });
   test("an event whose details cannot be read keeps its name", () => {
     expect(parseToolEvent("jcode\nturn_end\nnot json")).toEqual({
